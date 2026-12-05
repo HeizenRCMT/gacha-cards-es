@@ -3,7 +3,7 @@ import vercel from '@astrojs/vercel';
 
 export default defineConfig({
   output: 'server',
-  adapter: vercel({ includeFiles: ['./public/uploads/**/*'] }),
+  adapter: vercel({ includeFiles: ['./public/uploads'] }),
   security: {
     checkOrigin: false,
   },
