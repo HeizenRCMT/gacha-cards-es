@@ -4,12 +4,11 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "astro dev",
-    "start": "node ./dist/server/entry.mjs",
     "build": "astro build",
-    "preview": "astro preview"
+    "vercel-build": "astro build"
   },
   "dependencies": {
-    "@astrojs/node": "^9.0.0",
+    "@astrojs/vercel": "^9.0.5",
     "astro": "^5.0.0",
     "dotenv": "^16.4.5",
     "mongoose": "^8.9.0",
@@ -17,5 +16,8 @@
   },
   "optionalDependencies": {
     "mongodb-memory-server": "^10.1.2"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }
