@@ -291,6 +291,27 @@ const packList = packs.map((p) => ({
       grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
     }
   }
+  @media (max-width: 600px) {
+    .pack-stage-panel { padding:.75rem; }
+    .pack-stage-top { align-items:flex-start; }
+    .pack-stage-top .select { min-width:0 !important;width:100% !important; }
+    .pack-carousel { display:grid;grid-template-columns:38px minmax(0,1fr) 38px;gap:.35rem;align-items:center; }
+    .center-pack { grid-column:1 / -1;grid-row:1;grid-template-columns:minmax(0,1fr);width:100%;min-width:0;min-height:0;gap:.5rem;padding:.7rem; }
+    .carousel-arrow { grid-row:2;z-index:2; }
+    #prev-pack-btn { grid-column:1;justify-self:start; }
+    #next-pack-btn { grid-column:3;justify-self:end; }
+    .pack-home-center { grid-column:1;grid-row:1; }
+    .pack-home-left,.pack-home-right { grid-column:1;display:grid;grid-template-columns:minmax(0,1fr);width:100%; }
+    .pack-home-left { grid-row:2; }
+    .pack-home-right { grid-row:3; }
+    .pack-art-stack { width:min(270px,78vw);height:260px;transform:scale(.82);margin:-.5rem auto -1rem; }
+    .foil-pack { width:min(190px,55vw);height:250px; }
+    .pack-home-description { max-width:100%; }
+    .pack-home-buttons { flex-direction:column;align-items:stretch; }
+    .pack-home-buttons .glow-btn { width:100%;min-width:0; }
+    .pack-countdown-ring { width:88px;height:88px; }
+    .reveal-stage { padding:.75rem;max-height:94vh; }
+  }
   .mystery-card {
     aspect-ratio: 3 / 4.4;
     border-radius: 14px;

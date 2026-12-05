@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { put } from '@vercel/blob';
 
 const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
 const ALLOWED_MIME_EXT: Record<string, string> = {
@@ -30,6 +31,17 @@ export async function saveUploadedImage(file: File): Promise<string> {
 
   await fs.mkdir(UPLOADS_DIR, { recursive: true });
   const filename = `${Date.now()}-${crypto.randomUUID()}${ext}`;
+  if (process.env.VERCEL || process.env.BLOB_READ_WRITE_TOKEN) {
+    if (!process.env.BLOB_READ_WRITE_TOKEN && process.env.VERCEL) {
+      throw new Error('Configura el almacenamiento Vercel Blob para subir imágenes.');
+    }
+    const blob = await put(`uploads/${filename}`, file, {
+      access: 'public',
+      addRandomSuffix: false,
+      contentType: file.type,
+    });
+    return blob.url;
+  }
   const fullPath = path.join(UPLOADS_DIR, filename);
   const buffer = Buffer.from(await file.arrayBuffer());
   await fs.writeFile(fullPath, buffer);

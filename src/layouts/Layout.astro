@@ -56,7 +56,11 @@ const authError = Astro.url.searchParams.get('authError');
             </span>
           </a>
 
-          <nav class="nav-links">
+          <button type="button" class="mobile-menu-toggle" id="mobile-menu-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Abrir menú">
+            <span></span><span></span><span></span>
+          </button>
+
+          <nav class="nav-links" id="main-nav">
             <a href="/" class={`nav-link ${currentPath === '/' ? 'active' : ''}`}>Sobres</a>
             <a href="/coleccion" class={`nav-link ${currentPath.startsWith('/coleccion') ? 'active' : ''}`}>
               Colección
@@ -340,10 +344,36 @@ const authError = Astro.url.searchParams.get('authError');
         font-size: 0.75rem;
         font-weight: 700;
       }
+      .mobile-menu-toggle { display:none; }
+      @media (max-width: 760px) {
+        .topbar-inner { align-items:flex-start;gap:.45rem;padding-top:.45rem;padding-bottom:.5rem; }
+        .topbar-left { width:100%;display:flex;align-items:center;justify-content:space-between;gap:.5rem; }
+        .mobile-menu-toggle { display:flex;flex-direction:column;justify-content:center;gap:4px;width:40px;height:38px;padding:8px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-2);cursor:pointer; }
+        .mobile-menu-toggle span { display:block;width:100%;height:2px;border-radius:2px;background:var(--text); }
+        .nav-links { display:none;width:100%;flex-basis:100%;padding:.4rem 0 .1rem;border-top:1px solid var(--border); }
+        .topbar-left.mobile-menu-open { flex-wrap:wrap; }
+        .topbar-left.mobile-menu-open .nav-links { display:flex; }
+        .nav-link { padding:.42rem .55rem; }
+        .topbar-right { width:100%;gap:.35rem; }
+        .topbar-right .user-chip { min-width:0;max-width:calc(100vw - 165px); }
+        .topbar-right .user-chip .gradient-text { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+      }
     </style>
 
     <script is:inline>
       (function () {
+        const mobileMenuToggle = document.getElementById('mobile-menu-toggle');
+        const mobileMenuParent = document.querySelector('.topbar-left');
+        const mobileNav = document.getElementById('main-nav');
+        mobileMenuToggle?.addEventListener('click', () => {
+          const open = mobileMenuParent.classList.toggle('mobile-menu-open');
+          mobileMenuToggle.setAttribute('aria-expanded', String(open));
+          mobileMenuToggle.setAttribute('aria-label', open ? 'Cerrar menú' : 'Abrir menú');
+        });
+        mobileNav?.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => {
+          mobileMenuParent.classList.remove('mobile-menu-open');
+          mobileMenuToggle?.setAttribute('aria-expanded', 'false');
+        }));
         const toggle = document.getElementById('sound-toggle-btn');
         let enabled = true;
         try { enabled = localStorage.getItem('sog-sounds') !== 'off'; } catch {}

@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@astrojs/vercel": "^9.0.5",
+    "@vercel/blob": "^2.9.0",
     "astro": "^5.0.0",
     "dotenv": "^16.4.5",
     "mongoose": "^8.9.0",

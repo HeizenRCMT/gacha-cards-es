@@ -29,6 +29,7 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
+  overflow-x: hidden;
 }
 
 a {
@@ -381,6 +382,14 @@ textarea {
   .grid-2 {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 600px) {
+  .container { padding-left:.75rem;padding-right:.75rem; }
+  .grid-cards { grid-template-columns:minmax(0,1fr);gap:.8rem; }
+  .panel { padding:1rem; }
+  .modal-backdrop { padding:.5rem; }
+  .modal-box { padding:1rem; }
 }
 
 /* Modal Backdrop */
