@@ -20,8 +20,8 @@ import { CARD_CATEGORIES, CARD_CLASSES } from '../lib/constants';
       <div>
         <label class="label" for="idx-cat">Categoría</label>
         <select id="idx-cat" class="select">
+          {CARD_CATEGORIES.map((c, i) => <option value={c} selected={i === 0}>{c}</option>)}
           <option value="">Todas</option>
-          {CARD_CATEGORIES.map((c) => <option value={c}>{c}</option>)}
         </select>
       </div>
       <div>

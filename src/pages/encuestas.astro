@@ -1,0 +1,53 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Encuestas — SaboteadoresOG">
+  <div style="max-width:900px;margin:auto;">
+    <h1 style="margin-bottom:.25rem;">Encuestas</h1>
+    <p style="color:var(--text-muted);margin-top:0;">Responde a las encuestas de la comunidad.</p>
+    <div id="surveys-list" style="display:grid;gap:1rem;"></div>
+    <section id="survey-admin" class="panel" style="display:none;margin-top:1.5rem;">
+      <h2 style="margin-top:0;">Crear encuesta</h2>
+      <form id="survey-create-form" style="display:grid;gap:.75rem;">
+        <input id="survey-title" class="input" placeholder="Título de la encuesta" required />
+        <textarea id="survey-description" class="textarea" placeholder="Descripción (opcional)" rows="2"></textarea>
+        <div id="survey-question-builder" style="display:grid;gap:.75rem;"></div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;"><button id="survey-add-question" type="button" class="glow-btn">+ Añadir pregunta</button><button type="submit" class="glow-btn glow-btn-primary">Crear encuesta</button></div>
+      </form>
+    </section>
+  </div>
+</Layout>
+<script is:inline>
+  (function () {
+    const list = document.getElementById('surveys-list');
+    const builder = document.getElementById('survey-question-builder');
+    function questionEditor() {
+      const box = document.createElement('div'); box.className='panel survey-question-editor';
+      box.innerHTML = '<div style="display:flex;gap:.5rem;flex-wrap:wrap"><input class="input q-prompt" placeholder="Pregunta" required style="flex:1;min-width:220px"><select class="select q-type" style="width:auto"><option value="short">Texto corto</option><option value="long">Texto largo</option><option value="single">Una opción</option><option value="multiple">Varias opciones</option></select><button type="button" class="glow-btn glow-btn-danger q-remove">✕</button></div><textarea class="input q-options" rows="3" placeholder="Opciones, una por línea" style="display:none;margin-top:.5rem"></textarea><label style="display:block;margin-top:.5rem"><input type="checkbox" class="q-required" checked> Obligatoria</label>';
+      const type=box.querySelector('.q-type'), opts=box.querySelector('.q-options');
+      type.addEventListener('change',()=>opts.style.display=['single','multiple'].includes(type.value)?'block':'none');
+      box.querySelector('.q-remove').addEventListener('click',()=>box.remove()); builder.appendChild(box);
+    }
+    document.getElementById('survey-add-question').addEventListener('click',questionEditor);
+    questionEditor();
+    document.getElementById('survey-create-form').addEventListener('submit',async e=>{
+      e.preventDefault();
+      const questions=[...builder.querySelectorAll('.survey-question-editor')].map(box=>({prompt:box.querySelector('.q-prompt').value,type:box.querySelector('.q-type').value,options:box.querySelector('.q-options').value.split('\n').map(x=>x.trim()).filter(Boolean),required:box.querySelector('.q-required').checked}));
+      const res=await fetch('/api/surveys',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('survey-title').value,description:document.getElementById('survey-description').value,questions})});
+      const data=await res.json(); if(!res.ok){window.showToast(data.error||'No se pudo crear.',true);return;} window.showToast('Encuesta creada.'); e.target.reset(); builder.innerHTML=''; questionEditor(); load();
+    });
+    function esc(s){const el=document.createElement('span');el.textContent=s||'';return el.innerHTML.replaceAll('"','&quot;').replaceAll("'",'&#39;');}
+    async function load(){
+      const res=await fetch('/api/surveys'); if(!res.ok){list.innerHTML='<div class="panel">Inicia sesión para ver y responder encuestas.</div>';return;} const data=await res.json();
+      document.getElementById('survey-admin').style.display=data.isAdmin?'block':'none';
+      if(!data.surveys.length){list.innerHTML='<div class="panel">Todavía no hay encuestas disponibles.</div>';return;}
+      list.innerHTML=data.surveys.map(s=>`<article class="panel"><div style="display:flex;justify-content:space-between;gap:.5rem"><div><h2 style="margin:0">${esc(s.title)}</h2><p style="color:var(--text-muted)">${esc(s.description)}</p></div>${data.isAdmin?`<button class="glow-btn glow-btn-danger survey-delete" data-id="${s.id}">Eliminar</button>`:''}</div><form class="survey-answer-form" data-id="${s.id}">${s.questions.map(q=>`<fieldset style="border:0;border-top:1px solid var(--border);padding:.8rem 0"><legend style="font-weight:600;margin-bottom:.5rem">${esc(q.prompt)}${q.required?' *':''}</legend>${q.type==='short'?`<input class="input" data-q="${q.id}" ${q.required?'required':''} maxlength="200" placeholder="Tu respuesta">`:q.type==='long'?`<textarea class="textarea" data-q="${q.id}" ${q.required?'required':''} rows="4" placeholder="Tu respuesta"></textarea>`:q.options.map(o=>`<label style="display:flex;gap:.5rem;align-items:center;margin:.35rem 0"><input type="${q.type==='single'?'radio':'checkbox'}" name="q-${q.id}" data-q="${q.id}" value="${esc(o)}" ${q.required&&q.type==='single'?'required':''}>${esc(o)}</label>`).join('')}</fieldset>`).join('')}<button class="glow-btn glow-btn-primary" type="submit">${s.myAnswers.length?'Actualizar respuesta':'Enviar respuesta'}</button> <span style="color:var(--text-muted)">${s.responseCount} respuestas</span></form>${data.isAdmin?`<details style="margin-top:.75rem"><summary>Ver respuestas (${s.responseCount})</summary><div style="overflow:auto;margin-top:.5rem">${s.responses.map(r=>`<div class="panel-soft" style="margin:.4rem 0"><strong>Usuario ${esc(r.userId)}</strong>${r.answers.map(a=>`<p>${esc(s.questions.find(q=>q.id===a.questionId)?.prompt||'Pregunta')}: ${esc(a.value.join(', '))}</p>`).join('')}</div>`).join('')}</div></details>`:''}</article>`).join('');
+      list.querySelectorAll('.survey-answer-form').forEach(form=>{
+        const survey=data.surveys.find(x=>x.id===form.dataset.id); survey.myAnswers.forEach(a=>{const q=survey.questions.find(x=>x.id===a.questionId);if(!q)return;const controls=[...form.querySelectorAll(`[data-q="${a.questionId}"]`)];controls.forEach(c=>{if(c.type==='checkbox'||c.type==='radio')c.checked=a.value.includes(c.value);else c.value=a.value[0]||'';});});
+        form.addEventListener('submit',async e=>{e.preventDefault();const answers=survey.questions.map(q=>({questionId:q.id,value:q.type==='short'||q.type==='long'?form.querySelector(`[data-q="${q.id}"]`).value:[...form.querySelectorAll(`[data-q="${q.id}"]:checked`)].map(x=>x.value)}));const r=await fetch('/api/surveys',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({surveyId:survey.id,answers})});const d=await r.json();window.showToast(r.ok?'Respuesta guardada.':d.error||'Error al guardar.',!r.ok);if(r.ok)load();});
+      });
+      list.querySelectorAll('.survey-delete').forEach(btn=>btn.addEventListener('click',async()=>{await fetch(`/api/surveys?id=${btn.dataset.id}`,{method:'DELETE'});load();}));
+    }
+    load();
+  })();
+</script>

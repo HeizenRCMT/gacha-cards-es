@@ -4,6 +4,7 @@ import { getCurrentUser } from '../lib/auth';
 import { connectDB } from '../lib/db';
 import { Pack } from '../models/Pack';
 import { Card } from '../models/Card';
+import { PACK_REGEN_MS } from '../lib/constants';
 
 await connectDB();
 const user = await getCurrentUser(Astro.cookies);
@@ -113,32 +114,26 @@ const packList = packs.map((p) => ({
           <span class="badge" style="margin-bottom: 0.3rem;">APERTURA DE SOBRE</span>
           <h2 id="reveal-pack-title" style="margin: 0; font-size: 1.3rem;">Sobre abierto</h2>
         </div>
-        <div style="display: flex; gap: 0.5rem;">
-          <button type="button" id="reveal-all-btn" class="glow-btn glow-btn-sm">
-            Revelar todas
-          </button>
-          <button type="button" id="close-reveal-btn" class="glow-btn glow-btn-primary glow-btn-sm">
-            Cerrar y guardar
-          </button>
-        </div>
       </div>
 
       <p style="margin: 0 0 1rem 0; color: var(--text-muted); font-size: 0.86rem;">
-        Haz clic en cada carta para revelarla.
+        Las cartas aparecerán al terminar la apertura del sobre.
       </p>
 
       <div id="pack-cinematic" class="pack-cinematic" aria-live="polite">
         <div id="cinematic-pack" class="cinematic-pack"><span id="cinematic-pack-name"></span></div>
         <p id="cinematic-status">El sobre está temblando…</p>
-        <button type="button" id="skip-cinematic-btn" class="glow-btn glow-btn-sm">Saltar animación</button>
       </div>
       <div id="reveal-cards-grid" class="reveal-grid" style="display:none;"></div>
+      <div style="display:flex;justify-content:center;margin-top:1rem;">
+        <button type="button" id="animation-exit-btn" class="glow-btn glow-btn-primary" disabled>Abriendo…</button>
+      </div>
     </div>
   </div>
 </Layout>
 
 <style is:global>
-  .pack-rarity-note { margin:-.9rem 0 1rem .25rem;color:var(--text-dim);font-size:.8rem; }
+  .pack-rarity-note { margin:0 0 1rem .25rem;color:var(--text-dim);font-size:.8rem; }
   .rarity-strip {
     display: flex;
     flex-wrap: wrap;
@@ -220,7 +215,7 @@ const packList = packs.map((p) => ({
   .pack-home-categories {display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin-bottom:.6rem;}
   .pack-home-buttons {width:100%;display:flex;justify-content:center;gap:.55rem;flex-wrap:wrap;}
   .pack-home-buttons .glow-btn {min-width:170px;}
-  .pack-countdown-ring {width:118px;height:118px;align-self:center;border:8px solid #ffffff12;border-top-color:#78dff3;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;text-align:center;}
+  .pack-countdown-ring {width:118px;height:118px;align-self:center;border:8px solid transparent;border-radius:50%;background:linear-gradient(#10243a,#10243a) padding-box,conic-gradient(from -90deg,#78dff3 0 var(--pack-progress,0%),#ffffff12 var(--pack-progress,0%) 100%) border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;text-align:center;transition:background .3s linear;}
   .pack-countdown-ring span {font-size:.6rem;color:#a9bdd5;}
   .pack-countdown-ring strong {font-size:1.4rem;color:#f5fbff;}
   .pack-countdown-note {text-align:center;}
@@ -317,9 +312,10 @@ const packList = packs.map((p) => ({
   }
 </style>
 
-<script define:vars={{ packList, isAdmin: user?.role === 'admin' }}>
+<script define:vars={{ packList, isAdmin: user?.role === 'admin', regenDurationMs: PACK_REGEN_MS }}>
   window.__PACKS_DATA = packList;
   window.__IS_ADMIN = isAdmin;
+  window.__PACK_REGEN_MS = regenDurationMs;
 </script>
 
 <script is:inline>
@@ -339,9 +335,16 @@ const packList = packs.map((p) => ({
       const countdown = document.getElementById('next-pack-countdown');
       if (!countdown) return;
       if (!packStatusLoaded) { countdown.textContent = '—'; return; }
-      if (currentCharges >= 10) { countdown.textContent = 'COMPLETO'; return; }
+      if (currentCharges >= 10) {
+        countdown.textContent = 'COMPLETO';
+        countdown.style.setProperty('--pack-progress', '100%');
+        return;
+      }
       const seconds = Math.max(0, Math.ceil((nextPackAt - Date.now()) / 1000));
       countdown.textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+      const duration = Number(window.__PACK_REGEN_MS) || 10 * 60 * 1000;
+      const progress = Math.max(0, Math.min(100, 100 * (1 - (nextPackAt - Date.now()) / duration)));
+      countdown.style.setProperty('--pack-progress', `${progress}%`);
     }
     async function refreshPackStatus() {
       const res = await fetch('/api/packs/status');
@@ -383,7 +386,7 @@ const packList = packs.map((p) => ({
         <aside class="pack-home-side pack-home-left">
           <div class="pack-kicker">SOBRES DISPONIBLES</div>
           <div class="pack-charge-number"><span id="pack-charge-current">${currentCharges}</span><small>/ 10</small></div>
-          <p>Un sobre cada 5 minutos, hasta 10 almacenados.</p>
+          <p>Un sobre cada 10 minutos, hasta 10 almacenados.</p>
           <div class="pack-side-divider"></div>
           <div class="pack-kicker">ESTE SOBRE</div>
           <strong>${pack.cardsPerPack} cartas</strong>
@@ -467,14 +470,12 @@ const packList = packs.map((p) => ({
     const revealModal = document.getElementById('pack-reveal-modal');
     const revealTitle = document.getElementById('reveal-pack-title');
     const revealGrid = document.getElementById('reveal-cards-grid');
-    const closeRevealBtn = document.getElementById('close-reveal-btn');
-    const revealAllBtn = document.getElementById('reveal-all-btn');
     const cinematic = document.getElementById('pack-cinematic');
     const cinematicPack = document.getElementById('cinematic-pack');
     const cinematicName = document.getElementById('cinematic-pack-name');
     const cinematicStatus = document.getElementById('cinematic-status');
-    const skipCinematicBtn = document.getElementById('skip-cinematic-btn');
-    let skipCinematic = false;
+    const animationExitBtn = document.getElementById('animation-exit-btn');
+    let animationFinished = false;
     const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
     function renderRevealedCard(card) {
@@ -501,7 +502,7 @@ const packList = packs.map((p) => ({
       return el;
     }
 
-    async function openRevealModal(packName, cards) {
+    async function openRevealModal(packName, cards, openedPacks = 1) {
       revealTitle.textContent = packName;
       revealGrid.innerHTML = '';
       revealGrid.style.display = 'none';
@@ -509,68 +510,52 @@ const packList = packs.map((p) => ({
       cinematicPack.className = 'cinematic-pack shake';
       cinematicName.textContent = packName;
       cinematicStatus.textContent = 'El sobre está temblando…';
-      skipCinematic = false;
-      skipCinematicBtn.style.display = 'inline-block';
+      animationFinished = false;
+      animationExitBtn.disabled = true;
+      animationExitBtn.textContent = 'Abriendo…';
+      animationExitBtn.dataset.sound = 'off';
       revealModal.classList.add('open');
-      const waitOrSkip = (ms) => Promise.race([delay(ms), new Promise((resolve) => {
-        skipCinematicBtn.onclick = () => { skipCinematic = true; resolve(); };
-      })]);
-      await waitOrSkip(1450);
-      if (!skipCinematic) {
-        cinematicStatus.textContent = '¡Se está rompiendo!';
-        cinematicPack.className = 'cinematic-pack break';
-        await waitOrSkip(650);
-      }
+      await delay(1450);
+      cinematicStatus.textContent = '¡Se está rompiendo!';
+      cinematicPack.className = 'cinematic-pack break';
+      await delay(650);
       cinematic.style.display = 'none';
       revealGrid.style.display = 'grid';
 
-      cards.forEach((card, index) => {
-        const slot = document.createElement('div');
-        slot.className = 'mystery-card';
-        slot.dataset.sound = 'off';
-        slot.dataset.revealed = 'false';
-        slot.innerHTML = `
-          <span class="badge">CARTA ${index + 1}</span>
-          <span style="font-size:2rem;color:#c4b5fd;">✦</span>
-          <span style="font-size:0.78rem; color:var(--text-dim);">Revelando…</span>
-        `;
-        const revealThis = () => {
-          if (slot.dataset.revealed === 'true') return;
-          slot.dataset.revealed = 'true';
-          window.playUiSound && window.playUiSound('flip');
-          slot.classList.add('turning');
-          setTimeout(() => slot.replaceWith(renderRevealedCard(card)), 350);
-        };
-        slot.addEventListener('click', revealThis);
-        slot.__revealFn = revealThis;
-        revealGrid.appendChild(slot);
-      });
-
-      const slots = Array.from(revealGrid.querySelectorAll('.mystery-card'));
-      for (const slot of slots) {
-        if (skipCinematic) break;
-        slot.__revealFn();
-        await delay(620);
-      }
-      if (skipCinematic) {
-        slots.forEach((slot) => slot.__revealFn());
-        revealAllBtn.click();
-      }
-      cinematic.style.display = 'none';
-      skipCinematicBtn.style.display = 'none';
-    }
-
-    if (revealAllBtn) {
-      revealAllBtn.addEventListener('click', () => {
-        document.querySelectorAll('#reveal-cards-grid .mystery-card').forEach((el) => {
-          if (typeof el.__revealFn === 'function') el.__revealFn();
+      if (openedPacks > 1) {
+        cards.forEach((card) => revealGrid.appendChild(renderRevealedCard(card)));
+      } else {
+        cards.forEach((card, index) => {
+          const slot = document.createElement('div');
+          slot.className = 'mystery-card';
+          slot.dataset.sound = 'off';
+          slot.dataset.revealed = 'false';
+          slot.innerHTML = `<span class="badge">CARTA ${index + 1}</span><span style="font-size:2rem;color:#c4b5fd;">✦</span><span style="font-size:0.78rem;color:var(--text-dim);">Revelando…</span>`;
+          const revealThis = () => {
+            if (slot.dataset.revealed === 'true') return;
+            slot.dataset.revealed = 'true';
+            window.playUiSound && window.playUiSound('flip');
+            slot.classList.add('turning');
+            setTimeout(() => slot.replaceWith(renderRevealedCard(card)), 350);
+          };
+          slot.addEventListener('click', revealThis);
+          slot.__revealFn = revealThis;
+          revealGrid.appendChild(slot);
         });
-      });
+        for (const slot of Array.from(revealGrid.querySelectorAll('.mystery-card'))) {
+          slot.__revealFn();
+          await delay(620);
+        }
+      }
+      animationFinished = true;
+      animationExitBtn.disabled = false;
+      animationExitBtn.textContent = 'Salir';
+      animationExitBtn.dataset.sound = 'click';
     }
 
-    if (closeRevealBtn && revealModal) {
-      closeRevealBtn.addEventListener('click', () => revealModal.classList.remove('open'));
-    }
+    animationExitBtn.addEventListener('click', () => {
+      if (animationFinished) revealModal.classList.remove('open');
+    });
 
     async function handleOpenPack(pack, btn, amount) {
       btn.disabled = true;
@@ -595,7 +580,7 @@ const packList = packs.map((p) => ({
         }
         currentCharges = data.packCharges;
         refreshPackStatus();
-        openRevealModal(pack.name, data.cards || []);
+        openRevealModal(pack.name, data.cards || [], amount);
       } finally {
         btn.disabled = false;
         btn.textContent = original;

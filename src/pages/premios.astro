@@ -409,6 +409,7 @@ const hasAccess =
                 <label class="label">Opciones iniciales (separadas por coma)</label>
                 <input id="new-cat-opts" class="input" placeholder="Opción 1, Opción 2, Opción 3" />
               </div>
+              <label style="display:flex;align-items:center;gap:.45rem;"><input id="new-cat-writeins" type="checkbox" checked /> Permitir respuestas escritas (además de las opciones)</label>
               <div style="display:flex; align-items:end; gap:0.5rem;">
                 <button type="submit" class="glow-btn glow-btn-primary" style="width:100%;">
                   Crear categoría
@@ -456,6 +457,7 @@ const hasAccess =
           const title = document.getElementById('new-cat-title').value;
           const description = document.getElementById('new-cat-desc').value;
           const optsRaw = document.getElementById('new-cat-opts').value;
+          const allowUserNominees = document.getElementById('new-cat-writeins').checked;
           const options = optsRaw
             .split(',')
             .map((x) => x.trim())
@@ -464,7 +466,7 @@ const hasAccess =
           const res = await fetch('/api/awards/categories', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ section: activeSection, title, description, options }),
+            body: JSON.stringify({ section: activeSection, title, description, options, allowUserNominees }),
           });
           if (!res.ok) {
             window.showToast('Error al crear categoría.', true);

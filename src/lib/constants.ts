@@ -103,7 +103,7 @@ export const DEFAULT_HOLO_CHANCE = 0.14;
 export const CARDS_PER_PACK = 5;
 
 export const MAX_PACK_CHARGES = 10;
-export const PACK_REGEN_MS = 5 * 60 * 1000; // 1 sobre cada 5 minutos
+export const PACK_REGEN_MS = 10 * 60 * 1000; // 1 sobre cada 10 minutos
 
 export function computeCardValue(
   cardClass: CardClass,

@@ -30,6 +30,7 @@ const isAdmin = currentUser?.role === 'admin';
             <button type="button" class="glow-btn glow-btn-primary admin-tab" data-tab="cards">Cartas</button>
             <button type="button" class="glow-btn admin-tab" data-tab="packs">Sobres</button>
             <button type="button" class="glow-btn admin-tab" data-tab="users">Usuarios y Correos</button>
+            <button type="button" class="glow-btn admin-tab" data-tab="announcements">Anuncios</button>
           </div>
         </div>
 
@@ -45,9 +46,17 @@ const isAdmin = currentUser?.role === 'admin';
 
               <div id="card-categories">
                 <span class="label">Categorías (puedes elegir varias)</span>
-                <select id="card-categories-select" name="categories" class="select" multiple size="4">
-                  {CARD_CATEGORIES.map((c, i) => <option value={c} selected={i === 0}>{c}</option>)}
-                </select>
+                <details id="card-categories-dropdown" class="category-check-dropdown">
+                  <summary id="card-categories-summary" class="category-check-summary">Persona</summary>
+                  <div class="category-check-list">
+                    {CARD_CATEGORIES.map((c, i) => (
+                      <label class="category-check-option">
+                        <input type="checkbox" name="categories" value={c} checked={i === 0} />
+                        <span>{c}</span>
+                      </label>
+                    ))}
+                  </div>
+                </details>
               </div>
 
               <div>
@@ -112,10 +121,40 @@ const isAdmin = currentUser?.role === 'admin';
           <label class="label" for="admin-card-category-filter">Mostrar categoría</label>
           <select id="admin-card-category-filter" class="select" style="max-width:260px;margin-bottom:.8rem;">
             <option value="Persona">Persona</option>
-            <option value="">Todas las categorías</option>
             {CARD_CATEGORIES.filter((c) => c !== 'Persona').map((c) => <option value={c}>{c}</option>)}
+            <option value="">Todas las categorías</option>
           </select>
           <div id="admin-cards-grid" class="grid-cards"></div>
+        </section>
+
+        <section id="tab-announcements" style="display:none;">
+          <div class="panel">
+            <h2 style="margin-top:0;">Anuncio superior</h2>
+            <p style="color:var(--text-muted);">Muestra una franja con 📢 y un mensaje en las secciones elegidas.</p>
+            <form id="announcement-form" style="display:grid;gap:.85rem;max-width:760px;">
+              <label style="display:flex;gap:.5rem;align-items:center;"><input id="announcement-enabled" type="checkbox" /> Activar anuncio</label>
+              <div><label class="label" for="announcement-message">Mensaje</label><input id="announcement-message" class="input" maxlength="300" placeholder="Mensaje del anuncio" /></div>
+              <div><label class="label" for="announcement-tone">Color / tipo</label><select id="announcement-tone" class="select"><option value="blue">Azul · Actualización</option><option value="red">Rojo · Alerta</option><option value="yellow">Amarillo · Mantenimiento</option></select></div>
+              <fieldset style="border:1px solid var(--border);border-radius:10px;padding:.75rem;">
+                <legend>Secciones visibles</legend>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.5rem;">
+                  <label><input type="checkbox" name="announcement-section" value="all" checked /> Todas</label>
+                  <label><input type="checkbox" name="announcement-section" value="home" /> Sobres</label>
+                  <label><input type="checkbox" name="announcement-section" value="collection" /> Colección</label>
+                  <label><input type="checkbox" name="announcement-section" value="index" /> Índice</label>
+                  <label><input type="checkbox" name="announcement-section" value="leaderboard" /> Leaderboard</label>
+                  <label><input type="checkbox" name="announcement-section" value="clans" /> Clanes</label>
+                  <label><input type="checkbox" name="announcement-section" value="trading" /> Intercambios</label>
+                  <label><input type="checkbox" name="announcement-section" value="friends" /> Amigos</label>
+                  <label><input type="checkbox" name="announcement-section" value="profile" /> Perfil</label>
+                  <label><input type="checkbox" name="announcement-section" value="awards" /> Premios</label>
+                  <label><input type="checkbox" name="announcement-section" value="surveys" /> Encuestas</label>
+                  <label><input type="checkbox" name="announcement-section" value="admin" /> Admin</label>
+                </div>
+              </fieldset>
+              <button type="submit" class="glow-btn glow-btn-primary">Guardar anuncio</button>
+            </form>
+          </div>
         </section>
 
         <!-- Tab 2: Packs -->
@@ -193,6 +232,16 @@ const isAdmin = currentUser?.role === 'admin';
 </Layout>
 
 <style is:global>
+  .category-check-dropdown { position:relative; }
+  .category-check-summary { box-sizing:border-box;min-height:42px;display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.6rem .85rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:#121316;color:var(--text);font-size:.875rem;cursor:pointer;list-style:none; }
+  .category-check-summary::-webkit-details-marker { display:none; }
+  .category-check-summary::after { content:"▾";color:var(--text-muted); }
+  .category-check-dropdown[open] .category-check-summary::after { content:"▴"; }
+  .category-check-list { position:absolute;z-index:30;top:calc(100% + .3rem);left:0;right:0;display:grid;grid-template-columns:1fr;gap:.25rem;padding:.45rem;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface);box-shadow:0 12px 30px #0008;max-height:240px;overflow:auto; }
+  .category-check-option { display:flex;align-items:center;gap:.4rem;min-height:30px;padding:.25rem .35rem;border-radius:6px;color:var(--text);font-size:.84rem;cursor:pointer; }
+  .category-check-option input { width:13px;height:13px;margin:0;accent-color:#2878bd;cursor:pointer; }
+  .category-check-option:hover { background:var(--surface-2); }
+  .category-check-option:focus-within { outline:2px solid #81c7ff;outline-offset:2px; }
   .admin-owned-pick { min-width:0;display:flex;flex-direction:column;gap:.35rem;padding:.45rem;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);cursor:pointer;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease; }
   .admin-owned-pick:hover { transform:translateY(-2px);border-color:var(--border-strong); }
   .admin-owned-pick.selected { border-color:#a78bfa;box-shadow:0 0 0 2px #8b5cf655,0 0 18px #8b5cf633;background:#6d28d922; }
@@ -211,6 +260,7 @@ const isAdmin = currentUser?.role === 'admin';
       cards: document.getElementById('tab-cards'),
       packs: document.getElementById('tab-packs'),
       users: document.getElementById('tab-users'),
+      announcements: document.getElementById('tab-announcements'),
     };
 
     document.querySelectorAll('.admin-tab').forEach((btn) => {
@@ -224,6 +274,26 @@ const isAdmin = currentUser?.role === 'admin';
         });
       });
     });
+
+    fetch('/api/admin/announcement').then((r) => r.ok ? r.json() : null).then((config) => {
+      if (!config) return;
+      document.getElementById('announcement-enabled').checked = Boolean(config.enabled);
+      document.getElementById('announcement-message').value = config.message || '';
+      document.getElementById('announcement-tone').value = config.tone || 'blue';
+      document.querySelectorAll('input[name="announcement-section"]').forEach((input) => { input.checked = (config.sections || ['all']).includes(input.value); });
+    });
+    document.getElementById('announcement-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const sections = [...document.querySelectorAll('input[name="announcement-section"]:checked')].map((input) => input.value);
+      const response = await fetch('/api/admin/announcement', { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ enabled:document.getElementById('announcement-enabled').checked, message:document.getElementById('announcement-message').value, tone:document.getElementById('announcement-tone').value, sections }) });
+      window.showToast(response.ok ? 'Anuncio guardado.' : 'No se pudo guardar el anuncio.', !response.ok);
+    });
+    document.querySelector('input[name="announcement-section"][value="all"]').addEventListener('change', (event) => {
+      if (event.target.checked) document.querySelectorAll('input[name="announcement-section"]:not([value="all"])').forEach((input) => { input.checked = false; });
+    });
+    document.querySelectorAll('input[name="announcement-section"]:not([value="all"])').forEach((input) => input.addEventListener('change', () => {
+      if (input.checked) document.querySelector('input[name="announcement-section"][value="all"]').checked = false;
+    }));
 
     let cardCache = [];
     const typeSelect = document.getElementById('card-type');
@@ -289,6 +359,15 @@ const isAdmin = currentUser?.role === 'admin';
     let editingCardId = '';
     const cardForm = document.getElementById('create-card-form');
     const cancelEditButton = document.getElementById('cancel-edit-card-btn');
+    const categoryDropdown = document.getElementById('card-categories-dropdown');
+    const categorySummary = document.getElementById('card-categories-summary');
+    function updateCategorySummary() {
+      const selected = [...cardForm.querySelectorAll('input[name="categories"]:checked')].map((input) => input.value);
+      categorySummary.textContent = selected.length ? selected.join(', ') : 'Elige categorías';
+      categorySummary.title = selected.join(', ');
+    }
+    cardForm.querySelectorAll('input[name="categories"]').forEach((input) => input.addEventListener('change', updateCategorySummary));
+    updateCategorySummary();
     function beginEditCard(card) {
       editingCardId = card.id;
       document.getElementById('card-form-title').textContent = `Editar carta: ${card.name}`;
@@ -299,7 +378,8 @@ const isAdmin = currentUser?.role === 'admin';
       syncCardTypeFields();
       parentSelect.value = card.parentCardId || '';
       const selectedCategories = card.categories || [card.category];
-      cardForm.querySelectorAll('select[name="categories"] option').forEach((option) => { option.selected = selectedCategories.includes(option.value); });
+      cardForm.querySelectorAll('input[name="categories"]').forEach((input) => { input.checked = selectedCategories.includes(input.value); });
+      updateCategorySummary();
       document.getElementById('card-class').value = card.cardClass;
       document.getElementById('card-val').value = card.customBaseValue ?? '';
       document.getElementById('card-img-url').value = card.imageUrl;
@@ -313,6 +393,8 @@ const isAdmin = currentUser?.role === 'admin';
     function resetCardEditor() {
       editingCardId = '';
       cardForm.reset();
+      categoryDropdown.open = false;
+      updateCategorySummary();
       document.getElementById('card-holo').checked = true;
       document.getElementById('card-inverted').checked = true;
       document.getElementById('card-abnormal').checked = true;
