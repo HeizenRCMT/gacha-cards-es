@@ -1,0 +1,249 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { getCurrentUser } from '../lib/auth';
+
+const currentUser = await getCurrentUser(Astro.cookies);
+---
+
+<Layout title="Clanes — SaboteadoresOG (Official Gacha)">
+  <div style="margin-bottom: 1.25rem;">
+    <h1 style="margin: 0; font-size: 1.6rem;">Sistema de Clanes</h1>
+    <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.9rem;">
+      Funda tu propio clan o únete a uno existente para sumar el valor de vuestras cartas en el Leaderboard.
+    </p>
+  </div>
+
+  <div id="my-clan-section" style="margin-bottom: 1.5rem;"></div>
+
+  <section>
+    <h2 style="margin: 0 0 0.9rem 0; font-size: 1.15rem;">Todos los clanes</h2>
+    <div id="clans-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 1rem;"></div>
+  </section>
+</Layout>
+
+<script define:vars={{ isLoggedIn: Boolean(currentUser), currentUserId: currentUser ? String(currentUser._id) : '' }}>
+  window.__CLAN_CTX = { isLoggedIn, currentUserId };
+</script>
+
+<script is:inline>
+  (function () {
+    const ctx = window.__CLAN_CTX || { isLoggedIn: false, currentUserId: '' };
+    const myClanEl = document.getElementById('my-clan-section');
+    const clansListEl = document.getElementById('clans-list');
+
+    async function clanPost(payload) {
+      if (!ctx.isLoggedIn) {
+        window.showToast('Inicia sesión primero.', true);
+        window.openAuthModal && window.openAuthModal();
+        return;
+      }
+      const res = await fetch('/api/clans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        window.showToast(data.error || 'No se pudo completar la acción.', true);
+        return;
+      }
+      window.showToast('Clan actualizado.');
+      loadClans();
+    }
+
+    async function loadClans() {
+      const res = await fetch('/api/clans');
+      const data = await res.json();
+      const clans = data.clans || [];
+      const myClan = clans.find((c) => c.isMember);
+
+      if (!ctx.isLoggedIn) {
+        myClanEl.innerHTML = `
+          <div class="panel" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+            <span style="color:var(--text-muted);">Inicia sesión para crear un clan o unirte a uno.</span>
+            <button type="button" id="clan-login-btn" class="glow-btn glow-btn-primary glow-btn-sm">Iniciar sesión</button>
+          </div>
+        `;
+        document.getElementById('clan-login-btn')?.addEventListener('click', () => window.openAuthModal && window.openAuthModal());
+      } else if (myClan) {
+        myClanEl.innerHTML = `
+          <div class="panel" style="border-color:${myClan.accentColor}66;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem; margin-bottom:1rem;">
+              <div>
+                <span class="badge" style="color:${myClan.accentColor}; border-color:${myClan.accentColor}55;">TU CLAN · [${myClan.tag}]</span>
+                <h2 style="margin:0.35rem 0 0.25rem 0; font-size:1.35rem;">${myClan.name}</h2>
+                <p style="margin:0; color:var(--text-muted); font-size:0.88rem;">${myClan.description || 'Sin descripción.'}</p>
+              </div>
+              <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+                <span class="badge">${myClan.memberCount} miembros</span>
+                <span class="badge">${myClan.totalValue} valor total</span>
+                <button type="button" id="leave-clan-btn" class="glow-btn glow-btn-danger glow-btn-sm">Abandonar clan</button>
+                ${myClan.isLeader ? `<button type="button" id="disband-clan-btn" class="glow-btn glow-btn-danger glow-btn-sm">Disolver</button>` : ''}
+              </div>
+            </div>
+
+            <div class="grid-2" style="gap:1rem;">
+              <div class="panel-soft">
+                <strong style="display:block; margin-bottom:0.6rem; font-size:0.9rem;">Miembros</strong>
+                <div id="my-clan-members" style="display:flex; flex-direction:column; gap:0.45rem;"></div>
+              </div>
+              ${
+                myClan.isLeader
+                  ? `
+                <div class="panel-soft">
+                  <strong style="display:block; margin-bottom:0.6rem; font-size:0.9rem;">Solicitudes de ingreso (${myClan.pendingRequests.length})</strong>
+                  <div id="my-clan-reqs" style="display:flex; flex-direction:column; gap:0.45rem;"></div>
+                </div>
+              `
+                  : ''
+              }
+            </div>
+          </div>
+        `;
+
+        document.getElementById('leave-clan-btn')?.addEventListener('click', () =>
+          clanPost({ action: 'leave', clanId: myClan.id })
+        );
+        document.getElementById('disband-clan-btn')?.addEventListener('click', () =>
+          clanPost({ action: 'disband', clanId: myClan.id })
+        );
+
+        const membersBox = document.getElementById('my-clan-members');
+        myClan.members.forEach((m) => {
+          const row = document.createElement('div');
+          row.style.display = 'flex';
+          row.style.justifyContent = 'space-between';
+          row.style.alignItems = 'center';
+          row.style.fontSize = '0.84rem';
+          row.innerHTML = `
+            <div>
+              <a href="/coleccion?userId=${m.id}" style="font-weight:600;">${m.username}</a>
+              <span class="badge" style="font-size:0.68rem; margin-left:0.35rem;">${m.clanRole === 'leader' ? 'Líder' : 'Miembro'}</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:0.45rem;">
+              <span style="color:var(--text-dim);">${m.totalValue} val</span>
+              ${myClan.isLeader && m.id !== ctx.currentUserId ? `<button type="button" class="glow-btn glow-btn-danger glow-btn-sm kick-btn">Expulsar</button>` : ''}
+            </div>
+          `;
+          row.querySelector('.kick-btn')?.addEventListener('click', () =>
+            clanPost({ action: 'kick', clanId: myClan.id, targetUserId: m.id })
+          );
+          membersBox.appendChild(row);
+        });
+
+        const reqBox = document.getElementById('my-clan-reqs');
+        if (reqBox) {
+          if (!myClan.pendingRequests.length) {
+            reqBox.innerHTML = '<span style="color:var(--text-dim); font-size:0.82rem;">Sin solicitudes pendientes.</span>';
+          } else {
+            myClan.pendingRequests.forEach((u) => {
+              const row = document.createElement('div');
+              row.style.display = 'flex';
+              row.style.justifyContent = 'space-between';
+              row.style.alignItems = 'center';
+              row.innerHTML = `
+                <span>${u.username}</span>
+                <div style="display:flex; gap:0.35rem;">
+                  <button type="button" class="glow-btn glow-btn-primary glow-btn-sm app-btn">Aceptar</button>
+                  <button type="button" class="glow-btn glow-btn-danger glow-btn-sm rej-btn">✕</button>
+                </div>
+              `;
+              row.querySelector('.app-btn').addEventListener('click', () =>
+                clanPost({ action: 'approve', clanId: myClan.id, targetUserId: u.id })
+              );
+              row.querySelector('.rej-btn').addEventListener('click', () =>
+                clanPost({ action: 'reject', clanId: myClan.id, targetUserId: u.id })
+              );
+              reqBox.appendChild(row);
+            });
+          }
+        }
+      } else {
+        myClanEl.innerHTML = `
+          <div class="panel">
+            <h2 style="margin:0 0 0.85rem 0; font-size:1.15rem;">Crear un nuevo clan</h2>
+            <form id="create-clan-form" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:0.75rem;">
+              <div>
+                <label class="label">Nombre del clan</label>
+                <input id="clan-name" class="input" placeholder="Ej. Saboteadores" maxlength="40" required />
+              </div>
+              <div>
+                <label class="label">Etiqueta (2-6 letras)</label>
+                <input id="clan-tag" class="input" placeholder="SBOG" maxlength="6" required />
+              </div>
+              <div>
+                <label class="label">Acceso</label>
+                <select id="clan-mode" class="select">
+                  <option value="open">Abierto (entrada directa)</option>
+                  <option value="request">Con solicitud</option>
+                </select>
+              </div>
+              <div>
+                <label class="label">Color de insignia</label>
+                <input id="clan-color" type="color" class="input" value="#d1d5db" style="height:38px; padding:0.2rem;" />
+              </div>
+              <div style="grid-column: 1 / -1;">
+                <label class="label">Descripción</label>
+                <input id="clan-desc" class="input" placeholder="Objetivo o lema del clan..." maxlength="240" />
+              </div>
+              <div>
+                <button type="submit" class="glow-btn glow-btn-primary">Fundar clan</button>
+              </div>
+            </form>
+          </div>
+        `;
+        document.getElementById('create-clan-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          clanPost({
+            action: 'create',
+            name: document.getElementById('clan-name').value,
+            tag: document.getElementById('clan-tag').value,
+            joinMode: document.getElementById('clan-mode').value,
+            accentColor: document.getElementById('clan-color').value,
+            description: document.getElementById('clan-desc').value,
+          });
+        });
+      }
+
+      clansListEl.innerHTML = '';
+      if (!clans.length) {
+        clansListEl.innerHTML = '<div class="panel" style="color:var(--text-dim);">Aún no se ha creado ningún clan.</div>';
+        return;
+      }
+
+      clans.forEach((c) => {
+        const card = document.createElement('article');
+        card.className = 'panel';
+        card.style.borderTop = `3px solid ${c.accentColor}`;
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+            <strong style="font-size:1.05rem;">[${c.tag}] ${c.name}</strong>
+            <span class="badge">${c.joinMode === 'open' ? 'Abierto' : 'Solicitud'}</span>
+          </div>
+          <p style="margin:0.45rem 0 0.85rem 0; font-size:0.84rem; color:var(--text-muted); min-height:2.2em;">
+            ${c.description || 'Sin descripción.'}
+          </p>
+          <div style="display:flex; justify-content:space-between; font-size:0.82rem; color:var(--text-muted); margin-bottom:0.85rem;">
+            <span>Miembros: <strong style="color:var(--text);">${c.memberCount}</strong></span>
+            <span>Valor total: <strong style="color:var(--text);">${c.totalValue}</strong></span>
+          </div>
+          ${
+            !myClan
+              ? `<button type="button" class="glow-btn glow-btn-primary glow-btn-sm join-clan-btn" style="width:100%;" ${c.hasRequested ? 'disabled' : ''}>
+                  ${c.hasRequested ? 'Solicitud enviada' : c.joinMode === 'open' ? 'Unirse al clan' : 'Solicitar ingreso'}
+                </button>`
+              : c.isMember
+                ? `<span class="badge">Tu clan actual</span>`
+                : ''
+          }
+        `;
+        card.querySelector('.join-clan-btn')?.addEventListener('click', () =>
+          clanPost({ action: 'join', clanId: c.id })
+        );
+        clansListEl.appendChild(card);
+      });
+    }
+
+    loadClans();
+  })();
+</script>

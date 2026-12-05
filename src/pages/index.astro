@@ -1,0 +1,620 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { getCurrentUser } from '../lib/auth';
+import { connectDB } from '../lib/db';
+import { Pack } from '../models/Pack';
+import { Card } from '../models/Card';
+
+await connectDB();
+const user = await getCurrentUser(Astro.cookies);
+const [packs, cards] = await Promise.all([
+  Pack.find({ isActive: true }).sort({ createdAt: 1 }),
+  Card.find().select('category categories'),
+]);
+
+const packList = packs.map((p) => ({
+  id: String(p._id),
+  name: p.name,
+  slug: p.slug,
+  description: p.description,
+  categories: p.categories,
+  cardsPerPack: p.cardsPerPack,
+  cost: p.cost,
+  holoChance: Math.round((p.holoChance || 0.14) * 100),
+  accentColor: p.accentColor,
+  availableCards: cards.filter((card) => {
+    const categories = card.categories?.length ? card.categories : [card.category];
+    return categories.some((category) => p.categories.includes(category));
+  }).length,
+}));
+---
+
+<Layout title="SaboteadoresOG (Official Gacha) — Sobres">
+  <section class="panel" style="margin-bottom: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap;">
+      <div style="max-width: 680px;">
+        <span class="badge" style="margin-bottom: 0.55rem;">SABOTEADORESOG • SOBRES</span>
+        <h1 style="margin: 0 0 0.45rem 0; font-size: 1.75rem; letter-spacing: -0.02em;">Apertura de Sobres</h1>
+        <p style="margin: 0; color: var(--text-muted); font-size: 0.92rem;">
+          Abre tus sobres para coleccionar cartas y encontrar variantes Holo, Invertidas y Anormales.
+        </p>
+      </div>
+
+      <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
+        {
+          user ? (
+            <span class="badge" id="pack-inventory-badge">Cargando sobres…</span>
+          ) : (
+            <button type="button" id="hero-login-btn" class="glow-btn glow-btn-primary">
+              Iniciar sesión con tu cuenta
+            </button>
+          )
+        }
+        <a href="/indice" class="glow-btn">Ver índice de cartas</a>
+      </div>
+    </div>
+
+    <p class="pack-rarity-note">Rarezas desde Apex hasta Común · Las cartas Holo valen x2,5</p>
+  </section>
+
+  <!-- Centered Pack Carousel -->
+  <section class="panel pack-stage-panel">
+    <div class="pack-stage-top">
+      <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+        <label class="label" for="pack-jump-select" style="margin: 0;">Elegir sobre:</label>
+        <select id="pack-jump-select" class="select" style="width: auto; min-width: 240px;">
+          {
+            packList.map((p, idx) => (
+              <option value={idx}>
+                {p.name}
+              </option>
+            ))
+          }
+        </select>
+      </div>
+
+      <span id="pack-counter-badge" class="badge">
+        Sobre 1 de {packList.length}
+      </span>
+    </div>
+
+    <div class="pack-carousel">
+      <button
+        type="button"
+        id="prev-pack-btn"
+        class="glow-btn carousel-arrow"
+        aria-label="Sobre anterior"
+        title="Sobre anterior"
+      >
+        ‹
+      </button>
+
+      <div id="center-pack-card" class="center-pack"></div>
+
+      <button
+        type="button"
+        id="next-pack-btn"
+        class="glow-btn carousel-arrow"
+        aria-label="Sobre siguiente"
+        title="Sobre siguiente"
+      >
+        ›
+      </button>
+    </div>
+
+    <div id="pack-dots" class="pack-dots"></div>
+  </section>
+
+  <!-- Pack Opening Reveal Overlay -->
+  <div id="pack-reveal-modal" class="modal-backdrop">
+    <div class="reveal-stage">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.75rem;">
+        <div>
+          <span class="badge" style="margin-bottom: 0.3rem;">APERTURA DE SOBRE</span>
+          <h2 id="reveal-pack-title" style="margin: 0; font-size: 1.3rem;">Sobre abierto</h2>
+        </div>
+        <div style="display: flex; gap: 0.5rem;">
+          <button type="button" id="reveal-all-btn" class="glow-btn glow-btn-sm">
+            Revelar todas
+          </button>
+          <button type="button" id="close-reveal-btn" class="glow-btn glow-btn-primary glow-btn-sm">
+            Cerrar y guardar
+          </button>
+        </div>
+      </div>
+
+      <p style="margin: 0 0 1rem 0; color: var(--text-muted); font-size: 0.86rem;">
+        Haz clic en cada carta para revelarla.
+      </p>
+
+      <div id="pack-cinematic" class="pack-cinematic" aria-live="polite">
+        <div id="cinematic-pack" class="cinematic-pack"><span id="cinematic-pack-name"></span></div>
+        <p id="cinematic-status">El sobre está temblando…</p>
+        <button type="button" id="skip-cinematic-btn" class="glow-btn glow-btn-sm">Saltar animación</button>
+      </div>
+      <div id="reveal-cards-grid" class="reveal-grid" style="display:none;"></div>
+    </div>
+  </div>
+</Layout>
+
+<style is:global>
+  .pack-rarity-note { margin:-.9rem 0 1rem .25rem;color:var(--text-dim);font-size:.8rem; }
+  .rarity-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1.1rem;
+    padding-top: 0.95rem;
+    border-top: 1px solid var(--border);
+  }
+  .rarity-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.03);
+    font-size: 0.76rem;
+    font-weight: 500;
+  }
+  .rarity-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+  }
+  .pack-stage-panel {
+    padding: 1.25rem;
+    background:linear-gradient(115deg,#10233b 0%,#102139 42%,#122b44 100%);
+    border-color:rgba(125,190,255,.2);
+    box-shadow:0 22px 65px #0007,inset 0 1px #ffffff12;
+  }
+  .pack-stage-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: .35rem;
+    padding: 0 .4rem .8rem;
+    border-bottom: 1px solid rgba(255,255,255,.1);
+  }
+  .pack-carousel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .55rem;
+  }
+  .carousel-arrow {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    font-size: 1.65rem;
+    line-height: 1;
+    padding: 0;
+    flex-shrink: 0;
+  }
+  .center-pack { flex:1;width:auto;min-width:0;max-width:none;min-height:440px;padding:1.15rem .8rem;display:grid;grid-template-columns:minmax(155px,.82fr) minmax(290px,1.35fr) minmax(175px,.82fr);align-items:center;gap:1.1rem;position:relative;overflow:hidden;border:1px solid rgba(173,216,255,.17);border-radius:18px;background:linear-gradient(112deg,#0d1d32ef,#142a43ef 52%,#10243aef);box-shadow:0 24px 60px #0008,inset 0 1px #ffffff12; }
+  .pack-home-side { min-width:0;color:#d9e7f8;display:flex;flex-direction:column;gap:.6rem;padding:.7rem; }
+  .pack-kicker { color:#9cb2ce;font-size:.67rem;letter-spacing:.1em; }
+  .pack-charge-number { display:flex;align-items:baseline;gap:.5rem;font-size:3.2rem;line-height:1;font-weight:800;color:#f4f8ff; }
+  .pack-charge-number small {font-size:1rem;color:#a8bdd7;font-weight:700;}
+  .pack-home-side p,.pack-home-side span {margin:0;color:#a9bdd5;font-size:.78rem;line-height:1.45;}
+  .pack-side-divider {height:1px;background:#ffffff20;margin:.4rem 0;}
+  .pack-home-center { min-width:0;text-align:center;display:flex;flex-direction:column;align-items:center; }
+  .pack-art-stack {width:300px;height:305px;position:relative;margin:0 auto .1rem;filter:drop-shadow(0 18px 22px #0009);}
+  .foil-pack {position:absolute;width:205px;height:278px;left:50%;top:12px;overflow:hidden;border:2px solid color-mix(in srgb,var(--pack-accent),white 58%);border-radius:7px;background:radial-gradient(ellipse at 50% 62%,#fff8 0%,transparent 34%),linear-gradient(145deg,color-mix(in srgb,var(--pack-accent),white 44%),var(--pack-accent) 42%,color-mix(in srgb,var(--pack-accent),black 48%));box-shadow:0 8px 25px #0007;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.65rem;text-align:center;padding:1rem .75rem; }
+  .foil-pack::before,.foil-pack::after {content:"";position:absolute;left:0;right:0;height:15px;background:repeating-linear-gradient(90deg,#f8e9ffbb 0 2px,#33243d88 2px 4px);opacity:.65;}
+  .foil-pack::before {top:0}.foil-pack::after {bottom:0}
+  .pack-card-back {pointer-events:none;background:linear-gradient(145deg,#b891d9,var(--pack-accent) 48%,#603d72);}
+  .pack-card-back-3 {transform:translateX(-50%) rotate(-12deg) translateX(-44px);opacity:.55;}
+  .pack-card-back-2 {transform:translateX(-50%) rotate(-7deg) translateX(-27px);opacity:.72;}
+  .pack-card-back-1 {transform:translateX(-50%) rotate(-3deg) translateX(-12px);opacity:.88;}
+  .pack-card-front {transform:translateX(-50%) rotate(2deg) translateX(13px);z-index:2;border-radius:9px;background:radial-gradient(circle at 75% 30%,#ffffff72 0 1px,transparent 3px),radial-gradient(circle at 24% 58%,#ffffffaa 0 1px,transparent 4px),linear-gradient(145deg,color-mix(in srgb,var(--pack-accent),white 52%),color-mix(in srgb,var(--pack-accent),white 5%) 35%,color-mix(in srgb,var(--pack-accent),black 34%));}
+  .foil-seal {font-size:.62rem;letter-spacing:.16em;color:#fff;text-shadow:0 1px 3px #000;}
+  .foil-emblem {width:73px;height:73px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#fff9,transparent 70%);font-size:3.3rem;color:#fff;text-shadow:0 2px 7px #0009;}
+  .foil-title {max-width:100%;font-size:1.2rem;line-height:1.04;color:#fff;text-transform:uppercase;text-shadow:0 2px 5px #000c;overflow-wrap:anywhere;}
+  .foil-count {padding:.28rem .85rem;background:#f1d46b;color:#35220a;font-size:.66rem;font-weight:900;letter-spacing:.16em;transform:rotate(-5deg);box-shadow:0 2px 5px #0006;}
+  .pack-home-title {margin:.05rem 0 .2rem;font-size:1.28rem;color:#f7fbff;}
+  .pack-home-description {max-width:410px;margin:0 0 .55rem;color:#a9bdd5;font-size:.8rem;}
+  .pack-home-categories {display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;margin-bottom:.6rem;}
+  .pack-home-buttons {width:100%;display:flex;justify-content:center;gap:.55rem;flex-wrap:wrap;}
+  .pack-home-buttons .glow-btn {min-width:170px;}
+  .pack-countdown-ring {width:118px;height:118px;align-self:center;border:8px solid #ffffff12;border-top-color:#78dff3;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem;text-align:center;}
+  .pack-countdown-ring span {font-size:.6rem;color:#a9bdd5;}
+  .pack-countdown-ring strong {font-size:1.4rem;color:#f5fbff;}
+  .pack-countdown-note {text-align:center;}
+  .pack-friend-link {display:flex;flex-direction:column;gap:.35rem;text-decoration:none;padding:.75rem;border:1px solid #73b9e555;border-radius:12px;background:#18375488;color:#edf7ff;}
+  .pack-friend-link span {font-size:.72rem;}
+  .pack-friend-link .pack-friend-cta {align-self:center;margin-top:.2rem;padding:.3rem .65rem;border:1px solid #78c9ec88;border-radius:8px;color:#a9e8ff;}
+  .pack-side-stats {display:flex;justify-content:space-between;gap:.5rem;padding:.55rem 0;border-bottom:1px solid #ffffff18;font-size:.77rem;}
+  .pack-index-link {font-size:.76rem;color:#94d9ff;text-decoration:none;}
+  .pack-dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.45rem;
+    margin-top: 1.25rem;
+  }
+  .pack-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    transition: width 0.2s ease, background 0.2s ease;
+  }
+  .pack-dot.active {
+    width: 24px;
+    background: #e5e7eb;
+  }
+  @media (max-width: 600px) {
+    .center-pack {grid-template-columns:1fr;gap:.2rem;padding:.75rem;}
+    .pack-home-center {order:1;}
+    .pack-home-left {order:2;display:grid;grid-template-columns:1fr 1fr;align-items:center;}
+    .pack-home-right {order:3;display:grid;grid-template-columns:1fr 1fr;align-items:center;}
+    .pack-art-stack {transform:scale(.76);margin:-1.6rem auto -1.7rem;}
+    .pack-countdown-ring {width:94px;height:94px;border-width:6px;}
+    .pack-home-description {max-width:310px;}
+    .pack-carousel {
+      gap: 0.55rem;
+    }
+    .carousel-arrow {
+      width: 38px;
+      height: 38px;
+      font-size: 1.25rem;
+    }
+  }
+  .reveal-stage {
+    width: 100%;
+    max-width: 1080px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    padding: 1.5rem;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+  .pack-cinematic { min-height:310px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1rem; }
+  .cinematic-pack { width:150px; height:210px; border-radius:18px; border:2px solid rgba(255,255,255,.55); background:linear-gradient(145deg,#7932c8,#26114d 60%,#111); display:grid; place-items:center; color:white; font-weight:800; text-align:center; padding:1rem; box-shadow:0 15px 55px #0009,0 0 35px #a855f788; }
+  .cinematic-pack.shake { animation:packShake .14s linear infinite; }
+  .cinematic-pack.break { animation:packBreak .65s ease-in forwards; }
+  @keyframes packShake { 0%,100%{transform:rotate(0)} 25%{transform:rotate(3deg) translateX(3px)} 75%{transform:rotate(-3deg) translateX(-3px)} }
+  @keyframes packBreak { to { transform:scale(1.35) rotate(12deg); opacity:0; filter:brightness(3); } }
+  .reveal-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.9rem;
+  }
+  @media (max-width: 900px) {
+    .center-pack {grid-template-columns:minmax(125px,.65fr) minmax(245px,1.35fr);gap:.45rem;padding:.7rem;}
+    .pack-home-right {grid-column:1 / -1;display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:.65rem;}
+    .pack-countdown-ring {width:86px;height:86px;border-width:6px;}
+    .pack-friend-link {max-width:260px;}
+    .reveal-grid {
+      grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+    }
+  }
+  .mystery-card {
+    aspect-ratio: 3 / 4.4;
+    border-radius: 14px;
+    background: linear-gradient(145deg, #1a1c21, #121316);
+    border: 1px dashed rgba(255, 255, 255, 0.2);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    gap: 0.5rem;
+    transition: transform 0.2s ease, border-color 0.2s ease;
+  }
+  .mystery-card.turning { animation:cardTurn .72s ease both; }
+  @keyframes cardTurn { 0%{transform:rotateY(0)} 49%{transform:rotateY(90deg) scale(1.04)} 100%{transform:rotateY(180deg)} }
+  .mystery-card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(255, 255, 255, 0.5);
+  }
+</style>
+
+<script define:vars={{ packList, isAdmin: user?.role === 'admin' }}>
+  window.__PACKS_DATA = packList;
+  window.__IS_ADMIN = isAdmin;
+</script>
+
+<script is:inline>
+  (function () {
+    const packs = window.__PACKS_DATA || [];
+    let currentIdx = 0;
+
+    const heroLoginBtn = document.getElementById('hero-login-btn');
+    if (heroLoginBtn) {
+      heroLoginBtn.addEventListener('click', () => window.openAuthModal && window.openAuthModal());
+    }
+
+    let currentCharges = 0;
+    let nextPackAt = 0;
+    let packStatusLoaded = false;
+    function renderPackCountdown() {
+      const countdown = document.getElementById('next-pack-countdown');
+      if (!countdown) return;
+      if (!packStatusLoaded) { countdown.textContent = '—'; return; }
+      if (currentCharges >= 10) { countdown.textContent = 'COMPLETO'; return; }
+      const seconds = Math.max(0, Math.ceil((nextPackAt - Date.now()) / 1000));
+      countdown.textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+    }
+    async function refreshPackStatus() {
+      const res = await fetch('/api/packs/status');
+      if (!res.ok) return;
+      const data = await res.json(); currentCharges = data.packCharges;
+      packStatusLoaded = true;
+      nextPackAt = Date.now() + (Number(data.nextPackInMs) || 0);
+      const badge = document.getElementById('pack-inventory-badge');
+      if (badge) badge.textContent = `Sobres disponibles: ${currentCharges}/10`;
+      const navPacks = document.getElementById('nav-coins');
+      if (navPacks) navPacks.textContent = String(currentCharges);
+      const chargeCurrent = document.getElementById('pack-charge-current');
+      if (chargeCurrent) chargeCurrent.textContent = String(currentCharges);
+      const btn = document.getElementById('open-current-pack-btn');
+      if (btn) btn.disabled = currentCharges < 1 || packs[currentIdx]?.availableCards === 0;
+      const allBtn = document.getElementById('open-all-packs-btn');
+      if (allBtn) allBtn.disabled = currentCharges < 1;
+      renderPackCountdown();
+    }
+    refreshPackStatus(); setInterval(refreshPackStatus, 15000); setInterval(renderPackCountdown, 1000);
+
+    const centerCard = document.getElementById('center-pack-card');
+    const jumpSelect = document.getElementById('pack-jump-select');
+    const counterBadge = document.getElementById('pack-counter-badge');
+    const dotsWrap = document.getElementById('pack-dots');
+
+    function renderPack() {
+      if (!packs.length) {
+        centerCard.innerHTML = '<p style="color:var(--text-muted); text-align:center;">No hay sobres disponibles.</p>';
+        return;
+      }
+
+      const pack = packs[currentIdx];
+      jumpSelect.value = String(currentIdx);
+      counterBadge.textContent = `Sobre ${currentIdx + 1} de ${packs.length}`;
+
+      centerCard.style.setProperty('--pack-accent', pack.accentColor);
+      centerCard.innerHTML = `
+        <aside class="pack-home-side pack-home-left">
+          <div class="pack-kicker">SOBRES DISPONIBLES</div>
+          <div class="pack-charge-number"><span id="pack-charge-current">${currentCharges}</span><small>/ 10</small></div>
+          <p>Un sobre cada 5 minutos, hasta 10 almacenados.</p>
+          <div class="pack-side-divider"></div>
+          <div class="pack-kicker">ESTE SOBRE</div>
+          <strong>${pack.cardsPerPack} cartas</strong>
+          <span>${pack.holoChance}% de probabilidad Holo</span>
+        </aside>
+
+        <div class="pack-home-center">
+          <div class="pack-art-stack">
+            <div class="foil-pack pack-card-back pack-card-back-3"></div>
+            <div class="foil-pack pack-card-back pack-card-back-2"></div>
+            <div class="foil-pack pack-card-back pack-card-back-1"></div>
+            <div class="foil-pack pack-card-front">
+              <span class="foil-seal">${pack.categories[0] || 'COLECCIÓN'}</span>
+              <span class="foil-emblem">✦</span>
+              <strong class="foil-title">${pack.name}</strong>
+              <span class="foil-count">${pack.cardsPerPack} CARTAS</span>
+            </div>
+          </div>
+          <h2 class="pack-home-title">${pack.name}</h2>
+          <p class="pack-home-description">${pack.description}</p>
+          <div class="pack-home-categories">${pack.categories.map((c) => `<span class="badge">${c}</span>`).join('')}</div>
+          ${pack.availableCards === 0 ? `<div class="panel-soft" style="text-align:center;font-size:.8rem;margin:.5rem 0;">Aún no hay cartas creadas para esta categoría.${window.__IS_ADMIN ? ' <a href="/admin">Crear en Admin</a>' : ''}</div>` : ''}
+          <div class="pack-home-buttons">
+            <button type="button" id="open-current-pack-btn" class="glow-btn glow-btn-primary" ${pack.availableCards === 0 ? 'disabled' : ''}>Abrir 1 sobre (${pack.cardsPerPack} cartas)</button>
+          </div>
+        </div>
+
+        <aside class="pack-home-side pack-home-right">
+          <div class="pack-countdown-ring"><span>PRÓXIMO SOBRE</span><strong id="next-pack-countdown">--:--</strong></div>
+          <p class="pack-countdown-note">El inventario se recarga automáticamente mientras juegas.</p>
+          <a class="pack-friend-link" href="/amigos"><strong>Juega con amigos</strong><span>Visita la sección de amigos y comparte tu colección.</span><span class="pack-friend-cta">Ver amigos</span></a>
+          <div class="pack-side-stats"><span>Catálogo</span><strong>${pack.availableCards} cartas</strong></div>
+          <a href="/indice" class="pack-index-link">Explorar índice de cartas →</a>
+        </aside>
+      `;
+
+      const openBtn = document.getElementById('open-current-pack-btn');
+      if (openBtn) {
+        openBtn.dataset.sound = 'open';
+        openBtn.addEventListener('click', () => handleOpenPack(pack, openBtn, 1));
+        const allBtn = document.createElement('button');
+        allBtn.type = 'button'; allBtn.id = 'open-all-packs-btn'; allBtn.className = 'glow-btn';
+        allBtn.dataset.sound = 'open';
+        allBtn.style.cssText = ''; allBtn.textContent = 'Abrir todos los sobres';
+        openBtn.after(allBtn); allBtn.disabled = currentCharges < 1;
+        allBtn.addEventListener('click', () => handleOpenPack(pack, allBtn, currentCharges));
+        openBtn.disabled = currentCharges < 1 || pack.availableCards === 0;
+      }
+
+      dotsWrap.innerHTML = '';
+      packs.forEach((_, i) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'pack-dot' + (i === currentIdx ? ' active' : '');
+        dot.ariaLabel = `Sobre ${i + 1}`;
+        dot.addEventListener('click', () => {
+          currentIdx = i;
+          renderPack();
+        });
+        dotsWrap.appendChild(dot);
+      });
+    }
+
+    document.getElementById('prev-pack-btn').addEventListener('click', () => {
+      if (!packs.length) return;
+      currentIdx = (currentIdx - 1 + packs.length) % packs.length;
+      renderPack();
+    });
+
+    document.getElementById('next-pack-btn').addEventListener('click', () => {
+      if (!packs.length) return;
+      currentIdx = (currentIdx + 1) % packs.length;
+      renderPack();
+    });
+
+    jumpSelect.addEventListener('change', (e) => {
+      currentIdx = Number(e.target.value) || 0;
+      renderPack();
+    });
+
+    const revealModal = document.getElementById('pack-reveal-modal');
+    const revealTitle = document.getElementById('reveal-pack-title');
+    const revealGrid = document.getElementById('reveal-cards-grid');
+    const closeRevealBtn = document.getElementById('close-reveal-btn');
+    const revealAllBtn = document.getElementById('reveal-all-btn');
+    const cinematic = document.getElementById('pack-cinematic');
+    const cinematicPack = document.getElementById('cinematic-pack');
+    const cinematicName = document.getElementById('cinematic-pack-name');
+    const cinematicStatus = document.getElementById('cinematic-status');
+    const skipCinematicBtn = document.getElementById('skip-cinematic-btn');
+    let skipCinematic = false;
+    const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    function renderRevealedCard(card) {
+      const el = document.createElement('div');
+      el.className = 'card-shell';
+      el.setAttribute('data-class', card.cardClass);
+      el.setAttribute('data-holo', card.isHolographic ? 'true' : 'false');
+      el.innerHTML = `
+        <div class="card-art-wrap">
+          <img src="${card.imageUrl}" alt="${card.name}" style="${card.variant === 'inverted' ? 'filter:invert(1)' : card.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" />
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.35rem;">
+          <strong style="font-size:0.88rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${card.name}</strong>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.35rem; flex-wrap:wrap;">
+          <span class="badge">${card.cardClass}</span>
+          ${(card.categories || [card.category]).map((category) => `<span class="badge">${category}</span>`).join('')}
+        </div>
+        <div style="font-size:0.78rem; color:var(--text-muted); display:flex; justify-content:space-between;">
+          <span>Valor: <strong style="color:var(--text);">${card.value}</strong></span>
+          <span>${card.isHolographic ? '✦ Holo · ' : ''}${card.variant === 'inverted' ? 'Invertida' : card.variant === 'abnormal' ? 'Anormal' : 'Normal'}</span>
+        </div>
+      `;
+      return el;
+    }
+
+    async function openRevealModal(packName, cards) {
+      revealTitle.textContent = packName;
+      revealGrid.innerHTML = '';
+      revealGrid.style.display = 'none';
+      cinematic.style.display = 'flex';
+      cinematicPack.className = 'cinematic-pack shake';
+      cinematicName.textContent = packName;
+      cinematicStatus.textContent = 'El sobre está temblando…';
+      skipCinematic = false;
+      skipCinematicBtn.style.display = 'inline-block';
+      revealModal.classList.add('open');
+      const waitOrSkip = (ms) => Promise.race([delay(ms), new Promise((resolve) => {
+        skipCinematicBtn.onclick = () => { skipCinematic = true; resolve(); };
+      })]);
+      await waitOrSkip(1450);
+      if (!skipCinematic) {
+        cinematicStatus.textContent = '¡Se está rompiendo!';
+        cinematicPack.className = 'cinematic-pack break';
+        await waitOrSkip(650);
+      }
+      cinematic.style.display = 'none';
+      revealGrid.style.display = 'grid';
+
+      cards.forEach((card, index) => {
+        const slot = document.createElement('div');
+        slot.className = 'mystery-card';
+        slot.dataset.sound = 'off';
+        slot.dataset.revealed = 'false';
+        slot.innerHTML = `
+          <span class="badge">CARTA ${index + 1}</span>
+          <span style="font-size:2rem;color:#c4b5fd;">✦</span>
+          <span style="font-size:0.78rem; color:var(--text-dim);">Revelando…</span>
+        `;
+        const revealThis = () => {
+          if (slot.dataset.revealed === 'true') return;
+          slot.dataset.revealed = 'true';
+          window.playUiSound && window.playUiSound('flip');
+          slot.classList.add('turning');
+          setTimeout(() => slot.replaceWith(renderRevealedCard(card)), 350);
+        };
+        slot.addEventListener('click', revealThis);
+        slot.__revealFn = revealThis;
+        revealGrid.appendChild(slot);
+      });
+
+      const slots = Array.from(revealGrid.querySelectorAll('.mystery-card'));
+      for (const slot of slots) {
+        if (skipCinematic) break;
+        slot.__revealFn();
+        await delay(620);
+      }
+      if (skipCinematic) {
+        slots.forEach((slot) => slot.__revealFn());
+        revealAllBtn.click();
+      }
+      cinematic.style.display = 'none';
+      skipCinematicBtn.style.display = 'none';
+    }
+
+    if (revealAllBtn) {
+      revealAllBtn.addEventListener('click', () => {
+        document.querySelectorAll('#reveal-cards-grid .mystery-card').forEach((el) => {
+          if (typeof el.__revealFn === 'function') el.__revealFn();
+        });
+      });
+    }
+
+    if (closeRevealBtn && revealModal) {
+      closeRevealBtn.addEventListener('click', () => revealModal.classList.remove('open'));
+    }
+
+    async function handleOpenPack(pack, btn, amount) {
+      btn.disabled = true;
+      const original = btn.textContent;
+      btn.textContent = 'Abriendo...';
+
+      try {
+        const res = await fetch('/api/packs/open', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ packId: pack.id, amount }),
+        });
+        const data = await res.json();
+        if (res.status === 401) {
+          window.showToast('Inicia sesión primero para abrir sobres.', true);
+          window.openAuthModal && window.openAuthModal();
+          return;
+        }
+        if (!res.ok) {
+          window.showToast(data.error || 'No se pudo abrir el sobre.', true);
+          return;
+        }
+        currentCharges = data.packCharges;
+        refreshPackStatus();
+        openRevealModal(pack.name, data.cards || []);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = original;
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      const tag = (document.activeElement && document.activeElement.tagName) || '';
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (revealModal.classList.contains('open')) return;
+      if (e.key === 'ArrowLeft') {
+        currentIdx = (currentIdx - 1 + packs.length) % packs.length;
+        renderPack();
+      } else if (e.key === 'ArrowRight') {
+        currentIdx = (currentIdx + 1) % packs.length;
+        renderPack();
+      }
+    });
+
+    renderPack();
+  })();
+</script>

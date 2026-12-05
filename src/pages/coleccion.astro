@@ -1,0 +1,368 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { getCurrentUser } from '../lib/auth';
+import { CARD_CATEGORIES, CARD_CLASSES } from '../lib/constants';
+
+const currentUser = await getCurrentUser(Astro.cookies);
+const requestedUserId = Astro.url.searchParams.get('userId') || '';
+---
+
+<Layout title="Colección — SaboteadoresOG (Official Gacha)">
+  <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem;">
+    <div>
+      <h1 style="margin: 0; font-size: 1.6rem;">Colección y Comunidad</h1>
+      <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.9rem;">
+        Explora tus cartas por rareza, categoría y versión holográfica, o visita los perfiles de otros jugadores.
+      </p>
+    </div>
+
+    <div style="display: flex; gap: 0.5rem;">
+      <button type="button" class="glow-btn glow-btn-primary tab-switch" data-view="cards">
+        Cartas
+      </button>
+      <button type="button" class="glow-btn tab-switch" data-view="players">
+        Jugadores
+      </button>
+    </div>
+  </div>
+
+  <!-- Player Showcase Banner (when viewing someone's collection) -->
+  <div id="player-banner-card" class="panel" style="display: none; margin-bottom: 1.25rem; padding: 0; overflow: hidden;">
+    <div id="pb-banner" style="height: 110px; background-size: cover; background-position: center; background-color: #202227;"></div>
+    <div id="pb-body" style="padding: 1rem 1.25rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+      <div style="display: flex; align-items: center; gap: 0.9rem;">
+        <img
+          id="pb-avatar"
+          src=""
+          alt="Avatar"
+          style="width: 58px; height: 58px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(255,255,255,0.2); background: #17181c;"
+        />
+        <div>
+          <div id="pb-name" class="gradient-text" style="font-size: 1.2rem; font-weight: 700;">Jugador</div>
+          <div id="pb-bio" style="font-size: 0.85rem; color: var(--text-muted);"></div>
+        </div>
+      </div>
+      <div style="display: flex; gap: 0.5rem; align-items: center;">
+        <a id="pb-trade-link" href="/intercambios" class="glow-btn glow-btn-primary glow-btn-sm">
+          Proponer intercambio
+        </a>
+        <a href="/coleccion" class="glow-btn glow-btn-sm">Ver mi colección</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cards View -->
+  <section id="view-cards">
+    <div class="panel" style="margin-bottom: 1.25rem;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; align-items: end;">
+        <div>
+          <label class="label" for="filter-search">Buscar</label>
+          <input id="filter-search" class="input" type="text" placeholder="Nombre de carta..." />
+        </div>
+        <div>
+          <label class="label" for="filter-category">Categoría</label>
+          <select id="filter-category" class="select">
+            <option value="">Todas las categorías</option>
+            {CARD_CATEGORIES.map((c) => <option value={c}>{c}</option>)}
+          </select>
+        </div>
+        <div>
+          <label class="label" for="filter-class">Clase</label>
+          <select id="filter-class" class="select">
+            <option value="">Todas las clases</option>
+            {CARD_CLASSES.map((c) => <option value={c}>{c}</option>)}
+          </select>
+        </div>
+        <div>
+          <label class="label" for="filter-holo">Versión</label>
+          <select id="filter-holo" class="select">
+            <option value="">Todas</option>
+            <option value="duplicates">Solo duplicados</option>
+            <option value="holo">Solo Holográficas</option>
+            <option value="inverted">Solo Invertidas</option>
+            <option value="abnormal">Solo Anormales</option>
+            <option value="normal">Solo Normales</option>
+          </select>
+        </div>
+        <div>
+          <label class="label" for="filter-sort">Ordenar por</label>
+          <select id="filter-sort" class="select">
+            <option value="rare">Mayor rareza</option>
+            <option value="value">Mayor valor</option>
+            <option value="duplicates">Más duplicados</option>
+            <option value="recent">Más recientes</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="collection-stats" style="display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--text-muted);">
+        Cargando inventario...
+      </div>
+    </div>
+
+    <div id="cards-grid" class="grid-cards"></div>
+    <div id="collection-stack-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="collection-stack-title">
+      <div class="modal-box" style="max-width:980px;max-height:90vh;overflow:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem;">
+          <h2 id="collection-stack-title" style="margin:0;font-size:1.2rem;">Copias de la carta</h2>
+          <button type="button" id="close-collection-stack" class="glow-btn glow-btn-sm" aria-label="Cerrar">✕</button>
+        </div>
+        <div id="collection-stack-cards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:.75rem;"></div>
+      </div>
+    </div>
+    <div id="cards-empty" class="panel" style="display: none; text-align: center; padding: 2.5rem;">
+      <p style="margin: 0 0 0.75rem 0; color: var(--text-muted);">
+        No hay cartas para mostrar con estos filtros.
+      </p>
+      <a href="/" class="glow-btn glow-btn-primary">Ir a abrir sobres</a>
+    </div>
+  </section>
+
+  <!-- Players Directory View -->
+  <section id="view-players" style="display: none;">
+    <div id="players-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1rem;"></div>
+  </section>
+</Layout>
+
+<script define:vars={{ requestedUserId, currentUserId: currentUser ? String(currentUser._id) : '' }}>
+  window.__COL_CTX = { requestedUserId, currentUserId };
+</script>
+
+<script is:inline>
+  (function () {
+    const ctx = window.__COL_CTX || { requestedUserId: '', currentUserId: '' };
+    const targetUserId = ctx.requestedUserId || ctx.currentUserId;
+
+    const viewCards = document.getElementById('view-cards');
+    const viewPlayers = document.getElementById('view-players');
+    const cardsGrid = document.getElementById('cards-grid');
+    const cardsEmpty = document.getElementById('cards-empty');
+    const statsEl = document.getElementById('collection-stats');
+    const playersGrid = document.getElementById('players-grid');
+
+    let allItems = [];
+    let allUsers = [];
+    let visibleStacks = new Map();
+    const stackModal = document.getElementById('collection-stack-modal');
+    const stackCards = document.getElementById('collection-stack-cards');
+    document.getElementById('close-collection-stack').addEventListener('click', () => stackModal.classList.remove('open'));
+    stackModal.addEventListener('click', (event) => { if (event.target === stackModal) stackModal.classList.remove('open'); });
+
+    document.querySelectorAll('.tab-switch').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const view = btn.getAttribute('data-view');
+        document.querySelectorAll('.tab-switch').forEach((b) => {
+          b.classList.toggle('glow-btn-primary', b.getAttribute('data-view') === view);
+        });
+        viewCards.style.display = view === 'cards' ? 'block' : 'none';
+        viewPlayers.style.display = view === 'players' ? 'block' : 'none';
+      });
+    });
+
+    function renderCards() {
+      const search = document.getElementById('filter-search').value.trim().toLowerCase();
+      const cat = document.getElementById('filter-category').value;
+      const cls = document.getElementById('filter-class').value;
+      const holo = document.getElementById('filter-holo').value;
+      const sort = document.getElementById('filter-sort').value;
+      const copiesByCard = new Map();
+      allItems.forEach((item) => copiesByCard.set(item.cardId, (copiesByCard.get(item.cardId) || 0) + 1));
+
+      let filtered = allItems.filter((item) => {
+        if (search && !item.name.toLowerCase().includes(search)) return false;
+        if (cat && !(item.categories || [item.category]).includes(cat)) return false;
+        if (cls && item.cardClass !== cls) return false;
+        if (holo === 'duplicates' && (copiesByCard.get(item.cardId) || 0) < 2) return false;
+        if (holo === 'holo' && !item.isHolographic) return false;
+        if (holo === 'inverted' && item.variant !== 'inverted') return false;
+        if (holo === 'abnormal' && item.variant !== 'abnormal') return false;
+        if (holo === 'normal' && (item.isHolographic || item.variant === 'inverted' || item.variant === 'abnormal')) return false;
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (sort === 'value') return b.value - a.value || b.rarenessScore - a.rarenessScore;
+        if (sort === 'duplicates') return (copiesByCard.get(b.cardId) || 0) - (copiesByCard.get(a.cardId) || 0) || b.rarenessScore - a.rarenessScore;
+        if (sort === 'recent') return new Date(b.obtainedAt) - new Date(a.obtainedAt);
+        return b.rarenessScore - a.rarenessScore || b.value - a.value;
+      });
+
+      const totalVal = filtered.reduce((s, i) => s + i.value, 0);
+      const holoCount = filtered.filter((i) => i.isHolographic).length;
+      statsEl.innerHTML = `
+        <span>Pilas mostradas: <strong style="color:var(--text);">${new Set(filtered.map((item) => item.cardId)).size}</strong></span>
+        <span>Copias mostradas: <strong style="color:var(--text);">${filtered.length}</strong></span>
+        <span>Valor total: <strong style="color:var(--text);">${totalVal}</strong></span>
+        <span>Holográficas: <strong style="color:var(--text);">${holoCount}</strong></span>
+      `;
+
+      cardsGrid.innerHTML = '';
+      if (filtered.length === 0) {
+        cardsEmpty.style.display = 'block';
+        return;
+      }
+      cardsEmpty.style.display = 'none';
+
+      const grouped = new Map();
+      filtered.forEach((item) => {
+        const group = grouped.get(item.cardId) || [];
+        group.push(item);
+        grouped.set(item.cardId, group);
+      });
+      visibleStacks = grouped;
+      const orderedGroups = [...grouped.entries()].map(([cardId, copies]) => {
+        const variantRank = (item) => item.variant === 'abnormal' ? 3 : item.variant === 'inverted' ? 2 : 1;
+        copies.sort((a, b) => Number(b.isHolographic) - Number(a.isHolographic)
+          || variantRank(b) - variantRank(a) || b.value - a.value);
+        return { cardId, copies, card: copies[0] };
+      });
+
+      orderedGroups.forEach(({ cardId, copies, card }) => {
+        const el = document.createElement('div');
+        el.className = 'card-shell';
+        el.classList.add('collection-stack-card');
+        el.style.cursor = 'pointer';
+        el.setAttribute('data-class', card.cardClass);
+        el.setAttribute('data-holo', card.isHolographic ? 'true' : 'false');
+        if (card.variant === 'inverted') el.style.filter = 'invert(1)';
+        el.dataset.cardId = cardId;
+        el.tabIndex = 0;
+        el.setAttribute('role', 'button');
+        el.setAttribute('aria-label', `Abrir ${copies.length} copias de ${card.name}`);
+        el.innerHTML = `
+          <div class="card-art-wrap">
+            <img src="${card.imageUrl}" alt="${card.name}" loading="lazy" style="${card.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" />
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:0.35rem;">
+            <strong style="font-size:0.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${card.name}</strong>
+            <span class="badge">×${copies.length}</span>
+          </div>
+          <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+            <span class="badge">${card.cardClass}</span>
+            ${(card.categories || [card.category]).map((category) => `<span class="badge">${category}</span>`).join('')}
+          </div>
+          <p style="margin:0; font-size:0.76rem; color:var(--text-dim); min-height:2.1em;">
+            ${card.description || ''}
+          </p>
+          <div style="font-size:0.78rem; color:var(--text-muted); display:flex; justify-content:space-between; border-top:1px solid var(--border); padding-top:0.45rem;">
+            <span>Valor: <strong style="color:var(--text);">${card.value}</strong></span>
+          <span>${card.isHolographic ? '✦ Holo · ' : ''}${card.variant === 'inverted' ? 'Invertida' : card.variant === 'abnormal' ? 'Anormal' : 'Normal'}</span>
+          </div>
+          <span style="font-size:.7rem;color:var(--text-dim);">Toca para ver todas las copias</span>
+        `;
+        cardsGrid.appendChild(el);
+      });
+    }
+
+    function renderStackCopy(card) {
+      const el = document.createElement('article');
+      el.className = 'card-shell';
+      el.setAttribute('data-class', card.cardClass);
+      el.setAttribute('data-holo', card.isHolographic ? 'true' : 'false');
+      if (card.variant === 'inverted') el.style.filter = 'invert(1)';
+      el.innerHTML = `<div class="card-art-wrap"><img src="${card.imageUrl}" alt="${card.name}" loading="lazy" style="${card.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" /></div>
+        <strong>${card.name}</strong><div style="display:flex;gap:.35rem;flex-wrap:wrap"><span class="badge">${card.cardClass}</span><span class="badge">${card.isHolographic ? '✦ Holo' : card.variant === 'inverted' ? 'Invertida' : card.variant === 'abnormal' ? 'Anormal' : 'Normal'}</span></div>
+        <div style="font-size:.78rem;color:var(--text-muted)">Valor: <strong>${card.value}</strong></div><div style="font-size:.72rem;color:var(--text-dim)">${new Date(card.obtainedAt).toLocaleString()}</div>`;
+      return el;
+    }
+
+    cardsGrid.addEventListener('click', (event) => {
+      const stack = event.target.closest('.collection-stack-card');
+      if (!stack) return;
+      const copies = visibleStacks.get(stack.dataset.cardId) || [];
+      if (!copies.length) return;
+      document.getElementById('collection-stack-title').textContent = `${copies[0].name} · ${copies.length} cartas`;
+      stackCards.innerHTML = '';
+      copies.forEach((copy) => stackCards.appendChild(renderStackCopy(copy)));
+      stackModal.classList.add('open');
+    });
+    cardsGrid.addEventListener('keydown', (event) => {
+      if ((event.key === 'Enter' || event.key === ' ') && event.target.classList.contains('collection-stack-card')) {
+        event.preventDefault(); event.target.click();
+      }
+    });
+
+    async function loadPlayers() {
+      const res = await fetch('/api/users');
+      const data = await res.json();
+      allUsers = data.users || [];
+
+      if (ctx.requestedUserId) {
+        const found = allUsers.find((u) => u.id === ctx.requestedUserId);
+        if (found) {
+          const bannerCard = document.getElementById('player-banner-card');
+          const pbBanner = document.getElementById('pb-banner');
+          const pbBody = document.getElementById('pb-body');
+          const pbAvatar = document.getElementById('pb-avatar');
+          const pbName = document.getElementById('pb-name');
+          const pbBio = document.getElementById('pb-bio');
+          const pbTrade = document.getElementById('pb-trade-link');
+
+          bannerCard.style.display = 'block';
+          pbBody.style.background = found.bgGradient;
+          pbBanner.style.backgroundImage = found.bannerUrl ? `url('${found.bannerUrl}')` : found.bgGradient;
+          pbAvatar.src = found.avatarUrl || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="%23272a30"/></svg>';
+          pbName.textContent = found.username;
+          pbName.style.backgroundImage = found.nameGradient;
+          pbBio.textContent = found.bio || 'Coleccionista en SaboteadoresOG';
+          pbTrade.href = `/intercambios?partner=${encodeURIComponent(found.id)}`;
+          if (found.id === ctx.currentUserId) pbTrade.style.display = 'none';
+        }
+      }
+
+      playersGrid.innerHTML = '';
+      allUsers.forEach((u) => {
+        const card = document.createElement('article');
+        card.className = 'panel';
+        card.style.padding = '0';
+        card.style.overflow = 'hidden';
+        card.style.background = u.bgGradient;
+        card.innerHTML = `
+          <div style="height: 82px; background-size: cover; background-position: center; background-image: ${u.bannerUrl ? `url('${u.bannerUrl}')` : 'linear-gradient(135deg, #272a31, #181a1f)'};"></div>
+          <div style="padding: 0.9rem 1.1rem 1.1rem 1.1rem;">
+            <div style="display:flex; align-items:center; gap:0.75rem; margin-top:-28px; margin-bottom:0.6rem;">
+              <img src="${u.avatarUrl || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="%23282b32"/></svg>'}"
+                style="width:52px; height:52px; border-radius:50%; object-fit:cover; border:3px solid #16181c; background:#282b32;" />
+              <div style="padding-top: 18px;">
+                <div class="gradient-text" style="background-image:${u.nameGradient}; font-weight:700; font-size:1rem;">${u.username}</div>
+              </div>
+            </div>
+            <p style="margin:0 0 0.75rem 0; font-size:0.8rem; color:var(--text-muted); min-height:2.2em;">
+              ${u.bio || 'Sin biografía.'}
+            </p>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem; color:var(--text-muted); margin-bottom:0.8rem;">
+              <span>Cartas: <strong style="color:var(--text);">${u.cardCount}</strong></span>
+              <span>Valor: <strong style="color:var(--text);">${u.totalValue}</strong></span>
+            </div>
+            <div style="display:flex; gap:0.5rem;">
+              <a href="/coleccion?userId=${u.id}" class="glow-btn glow-btn-sm" style="flex:1;">Ver cartas</a>
+              ${u.id !== ctx.currentUserId ? `<a href="/intercambios?partner=${u.id}" class="glow-btn glow-btn-primary glow-btn-sm" style="flex:1;">Intercambiar</a>` : ''}
+            </div>
+          </div>
+        `;
+        playersGrid.appendChild(card);
+      });
+    }
+
+    async function loadInventory() {
+      if (!targetUserId) {
+        statsEl.innerHTML = 'Inicia sesión para ver tu colección personal, o explora la pestaña Jugadores.';
+        cardsEmpty.style.display = 'block';
+        return;
+      }
+      const res = await fetch(`/api/inventory?userId=${encodeURIComponent(targetUserId)}`);
+      const data = await res.json();
+      allItems = data.items || [];
+      renderCards();
+    }
+
+    ['filter-search', 'filter-category', 'filter-class', 'filter-holo', 'filter-sort'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('input', renderCards);
+      if (el) el.addEventListener('change', renderCards);
+    });
+
+    loadPlayers();
+    loadInventory();
+  })();
+</script>

@@ -1,0 +1,637 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { getCurrentUser } from '../lib/auth';
+import { connectDB } from '../lib/db';
+import { AwardSettings } from '../models/AwardSettings';
+
+const currentUser = await getCurrentUser(Astro.cookies);
+const isAdmin = currentUser?.role === 'admin';
+await connectDB();
+const settings = await AwardSettings.findOne({ key: 'main' });
+const hasAccess =
+  isAdmin ||
+  Boolean(settings?.normalPublicVisible) ||
+  Boolean(settings?.principalPublicVisible);
+---
+
+<Layout title="Premios — SaboteadoresOG (Official Gacha)">
+  {
+    !hasAccess ? (
+      <div class="panel" style="text-align: center; padding: 3rem;">
+        <span class="badge" style="margin-bottom: 0.6rem;">SECCIÓN RESTRINGIDA</span>
+        <h1 style="margin: 0 0 0.5rem 0;">Premios ocultos</h1>
+        <p style="margin: 0; color: var(--text-muted);">
+          Solo los administradores pueden acceder a los Premios hasta que habiliten la votación pública.
+        </p>
+      </div>
+    ) : (
+      <>
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem;">
+          <div>
+            <span class="badge" style="margin-bottom: 0.45rem;">DOS SECCIONES SEPARADAS</span>
+            <h1 style="margin: 0; font-size: 1.65rem;">Premios y Votaciones</h1>
+            <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.9rem;">
+              Sistema tipo formulario para votar categorías, nominados y ganadores, separado en
+              <strong style="color: var(--text);">Categorías Normales</strong> y
+              <strong style="color: var(--text);">Categorías Principales</strong>.
+            </p>
+          </div>
+
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button type="button" class="glow-btn glow-btn-primary awards-tab" data-section="normal">
+              Categorías Normales
+            </button>
+            <button type="button" class="glow-btn awards-tab" data-section="principal">
+              Categorías Principales
+            </button>
+          </div>
+        </div>
+
+        <div id="awards-root"></div>
+
+        <!-- Interactive PowerPoint-style Presentation Deck Modal -->
+        <div id="deck-modal" class="modal-backdrop">
+          <div class="deck-stage">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap;">
+              <div>
+                <span id="deck-section-badge" class="badge">PRESENTACIÓN</span>
+                <span id="deck-counter" style="margin-left: 0.6rem; font-size: 0.82rem; color: var(--text-muted);">
+                  Diapositiva 1 / 1
+                </span>
+              </div>
+              <div style="display: flex; gap: 0.5rem;">
+                <button type="button" id="deck-prev-btn" class="glow-btn glow-btn-sm">← Anterior</button>
+                <button type="button" id="deck-next-btn" class="glow-btn glow-btn-primary glow-btn-sm">Siguiente →</button>
+                <button type="button" id="deck-close-btn" class="glow-btn glow-btn-sm">Cerrar (Esc)</button>
+              </div>
+            </div>
+
+            <div id="deck-slide-canvas" class="deck-slide"></div>
+          </div>
+        </div>
+      </>
+    )
+  }
+</Layout>
+
+<style>
+  .deck-stage {
+    width: 100%;
+    max-width: 980px;
+    background: #121316;
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    padding: 1.5rem;
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.8);
+  }
+  .deck-slide {
+    min-height: 440px;
+    background: linear-gradient(145deg, #181a1f, #111215);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    padding: 2.25rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .vote-opt {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.7rem 0.9rem;
+    border-radius: 10px;
+    background: #131519;
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .vote-opt:hover {
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+  .vote-opt.selected {
+    border-color: #f3f4f6;
+    background: rgba(255, 255, 255, 0.08);
+  }
+</style>
+
+<script define:vars={{ isAdmin, isLoggedIn: Boolean(currentUser) }}>
+  window.__AWARDS_CTX = { isAdmin, isLoggedIn };
+</script>
+
+<script is:inline>
+  (function () {
+    const root = document.getElementById('awards-root');
+    if (!root) return;
+
+    const ctx = window.__AWARDS_CTX || { isAdmin: false, isLoggedIn: false };
+    let activeSection = 'normal';
+    let state = null;
+
+    // Presentation State
+    const deckModal = document.getElementById('deck-modal');
+    const deckCanvas = document.getElementById('deck-slide-canvas');
+    const deckCounter = document.getElementById('deck-counter');
+    const deckBadge = document.getElementById('deck-section-badge');
+    let slides = [];
+    let slideIdx = 0;
+
+    function renderSlide() {
+      if (!slides.length) return;
+      const s = slides[slideIdx];
+      deckCounter.textContent = `Diapositiva ${slideIdx + 1} / ${slides.length}`;
+      deckCanvas.innerHTML = s;
+    }
+
+    function openDeck(section) {
+      if (!state) return;
+      const isPrincipal = section === 'principal';
+      const cats = isPrincipal ? state.principalCategories : state.normalCategories;
+      const title = isPrincipal ? state.settings.principalTitle : state.settings.normalTitle;
+      const accent = isPrincipal ? '#fbbf24' : '#d1d5db';
+
+      deckBadge.textContent = isPrincipal ? 'CATEGORÍAS PRINCIPALES' : 'CATEGORÍAS NORMALES';
+      slides = [];
+
+      // Cover slide
+      slides.push(`
+        <div style="text-align:center;">
+          <div style="font-size:0.82rem; letter-spacing:0.18em; color:${accent}; font-weight:700; margin-bottom:0.8rem;">
+            ${isPrincipal ? 'GALA PRINCIPAL' : 'GALA DE CATEGORÍAS NORMALES'}
+          </div>
+          <h2 style="margin:0 0 0.75rem 0; font-size:2.4rem;">${title}</h2>
+          <p style="margin:0; color:var(--text-muted); font-size:1rem;">
+            ${cats.length} categorías • Presentación de resultados
+          </p>
+        </div>
+      `);
+
+      cats.forEach((cat, idx) => {
+        const sorted = [...cat.options].sort(
+          (a, b) =>
+            Number(b.isWinner) - Number(a.isWinner) ||
+            b.winnerVotes - a.winnerVotes ||
+            b.nomineeVotes - a.nomineeVotes
+        );
+        const totalWin = sorted.reduce((s, o) => s + o.winnerVotes, 0);
+
+        slides.push(`
+          <div>
+            <div style="font-size:0.78rem; letter-spacing:0.14em; color:${accent}; font-weight:700; margin-bottom:0.4rem;">
+              CATEGORÍA ${idx + 1} DE ${cats.length}
+            </div>
+            <h2 style="margin:0 0 0.4rem 0; font-size:1.85rem;">${cat.title}</h2>
+            <p style="margin:0 0 1.25rem 0; color:var(--text-muted);">${cat.description || ''}</p>
+            <div style="display:flex; flex-direction:column; gap:0.55rem;">
+              ${sorted
+                .map(
+                  (o, i) => `
+                  <div style="display:flex; justify-content:space-between; align-items:center; padding:0.65rem 0.9rem; border-radius:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.09);">
+                    <span><strong>${i + 1}. ${o.name}</strong> <span style="color:var(--text-dim); font-size:0.86rem;">${o.subtitle || ''}</span></span>
+                    <span class="badge">Nom: ${o.nomineeVotes} · Final: ${o.winnerVotes}</span>
+                  </div>
+                `
+                )
+                .join('')}
+            </div>
+          </div>
+        `);
+
+        const winner = sorted[0];
+        const pct =
+          winner && totalWin > 0 ? Math.round((winner.winnerVotes / totalWin) * 100) : 0;
+
+        slides.push(`
+          <div style="text-align:center;">
+            <div style="font-size:0.8rem; letter-spacing:0.16em; color:${accent}; font-weight:700; margin-bottom:0.6rem;">
+              GANADOR • ${cat.title.toUpperCase()}
+            </div>
+            <div style="border:2px solid ${accent}; border-radius:16px; padding:2rem; background:rgba(255,255,255,0.03); max-width:640px; margin:0 auto;">
+              <div style="font-size:2.1rem; font-weight:800; margin-bottom:0.5rem;">
+                ${winner ? winner.name : 'Sin nominados'}
+              </div>
+              ${winner && winner.subtitle ? `<p style="margin:0 0 1rem 0; color:var(--text-muted);">${winner.subtitle}</p>` : ''}
+              ${
+                winner
+                  ? `<div style="color:${accent}; font-weight:600;">Votos finales: ${winner.winnerVotes} · Nominación: ${winner.nomineeVotes}${pct ? ` (${pct}%)` : ''}</div>`
+                  : ''
+              }
+            </div>
+          </div>
+        `);
+      });
+
+      slides.push(`
+        <div style="text-align:center;">
+          <h2 style="margin:0 0 0.5rem 0; font-size:2rem;">Fin de la presentación</h2>
+          <p style="margin:0; color:var(--text-muted);">${title}</p>
+        </div>
+      `);
+
+      slideIdx = 0;
+      renderSlide();
+      deckModal.classList.add('open');
+    }
+
+    document.getElementById('deck-prev-btn').addEventListener('click', () => {
+      if (slideIdx > 0) {
+        slideIdx--;
+        renderSlide();
+      }
+    });
+    document.getElementById('deck-next-btn').addEventListener('click', () => {
+      if (slideIdx < slides.length - 1) {
+        slideIdx++;
+        renderSlide();
+      }
+    });
+    document.getElementById('deck-close-btn').addEventListener('click', () => {
+      deckModal.classList.remove('open');
+    });
+    window.addEventListener('keydown', (e) => {
+      if (!deckModal.classList.contains('open')) return;
+      if (e.key === 'Escape') deckModal.classList.remove('open');
+      if (e.key === 'ArrowRight' && slideIdx < slides.length - 1) {
+        slideIdx++;
+        renderSlide();
+      }
+      if (e.key === 'ArrowLeft' && slideIdx > 0) {
+        slideIdx--;
+        renderSlide();
+      }
+    });
+
+    document.querySelectorAll('.awards-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeSection = btn.getAttribute('data-section') || 'normal';
+        document.querySelectorAll('.awards-tab').forEach((b) => {
+          b.classList.toggle('glow-btn-primary', b.getAttribute('data-section') === activeSection);
+        });
+        render();
+      });
+    });
+
+    async function loadAwards() {
+      const res = await fetch('/api/awards');
+      state = await res.json();
+      render();
+    }
+
+    async function updateSettings(patch) {
+      const res = await fetch('/api/awards', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        const d = await res.json();
+        window.showToast(d.error || 'Error al guardar.', true);
+        return;
+      }
+      window.showToast('Configuración actualizada.');
+      await loadAwards();
+    }
+
+    async function castVote(payload) {
+      if (!ctx.isLoggedIn) {
+        window.showToast('Inicia sesión para votar.', true);
+        window.openAuthModal && window.openAuthModal();
+        return;
+      }
+      const res = await fetch('/api/awards/vote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        window.showToast(data.error || 'No se pudo votar.', true);
+        return;
+      }
+      window.showToast('Voto registrado.');
+      await loadAwards();
+    }
+
+    function render() {
+      if (!state) return;
+      const isPrincipal = activeSection === 'principal';
+      const s = state.settings;
+      const isPublic = isPrincipal ? s.principalPublicVisible : s.normalPublicVisible;
+      const isVotingOpen = isPrincipal ? s.principalVotingOpen : s.normalVotingOpen;
+      const phase = isPrincipal ? s.principalVotePhase : s.normalVotePhase;
+      const sectionTitle = isPrincipal ? s.principalTitle : s.normalTitle;
+      const categories = isPrincipal ? state.principalCategories : state.normalCategories;
+
+      if (!state.isAdmin && !isPublic) {
+        root.innerHTML = `
+          <div class="panel" style="text-align:center; padding:2.5rem;">
+            <h2 style="margin:0 0 0.4rem 0;">${sectionTitle}</h2>
+            <p style="margin:0; color:var(--text-muted);">Esta sección está oculta para el público en este momento.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const phaseNames = {
+        categories: 'Votar Categorías',
+        nominees: 'Votar Nominados',
+        winners: 'Votar Ganadores',
+        closed: 'Votación Cerrada',
+      };
+
+      let html = `
+        <div class="panel" style="margin-bottom:1.25rem;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+            <div>
+              <span class="badge">${isPrincipal ? 'SECCIÓN PRINCIPAL' : 'SECCIÓN NORMAL'}</span>
+              <h2 style="margin:0.35rem 0 0.2rem 0; font-size:1.35rem;">${sectionTitle}</h2>
+              <div style="font-size:0.84rem; color:var(--text-muted);">
+                Estado: <strong style="color:var(--text);">${phaseNames[phase] || phase}</strong> ·
+                ${isVotingOpen ? 'Votación activa' : 'Solo lectura'} ·
+                ${isPublic ? 'Visible al público' : 'Solo administradores'}
+              </div>
+            </div>
+            ${
+              state.isAdmin
+                ? `
+              <div style="display:flex; gap:0.55rem; flex-wrap:wrap;">
+                <button type="button" id="btn-open-deck" class="glow-btn glow-btn-primary">
+                  Presentación Interactiva (${isPrincipal ? 'Principales' : 'Normales'})
+                </button>
+                <a href="/api/awards/pptx?section=${activeSection}" class="glow-btn">
+                  Descargar .pptx (${isPrincipal ? 'Principales' : 'Normales'})
+                </a>
+              </div>
+            `
+                : ''
+            }
+          </div>
+
+          ${
+            state.isAdmin
+              ? `
+            <div style="display:flex; gap:0.75rem; flex-wrap:wrap; align-items:center; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border);">
+              <button type="button" id="toggle-vis-btn" class="glow-btn glow-btn-sm">
+                ${isPublic ? 'Ocultar al público' : 'Hacer visible al público'}
+              </button>
+              <button type="button" id="toggle-vote-btn" class="glow-btn glow-btn-sm">
+                ${isVotingOpen ? 'Cerrar votación' : 'Activar votación'}
+              </button>
+              <select id="phase-select" class="select" style="width:auto; min-width:190px;">
+                <option value="categories" ${phase === 'categories' ? 'selected' : ''}>Fase: Votar Categorías</option>
+                <option value="nominees" ${phase === 'nominees' ? 'selected' : ''}>Fase: Votar Nominados</option>
+                <option value="winners" ${phase === 'winners' ? 'selected' : ''}>Fase: Votar Ganadores</option>
+                <option value="closed" ${phase === 'closed' ? 'selected' : ''}>Fase: Cerrada / Resultados</option>
+              </select>
+            </div>
+          `
+              : ''
+          }
+        </div>
+      `;
+
+      if (state.isAdmin) {
+        html += `
+          <div class="panel" style="margin-bottom:1.25rem;">
+            <h3 style="margin:0 0 0.75rem 0; font-size:1.05rem;">
+              Añadir nueva categoría en ${isPrincipal ? 'Principales' : 'Normales'}
+            </h3>
+            <form id="new-award-cat-form" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:0.75rem;">
+              <div>
+                <label class="label">Título de la categoría</label>
+                <input id="new-cat-title" class="input" placeholder="Ej. Mejor Carta del Año" required />
+              </div>
+              <div>
+                <label class="label">Descripción</label>
+                <input id="new-cat-desc" class="input" placeholder="Descripción corta..." />
+              </div>
+              <div>
+                <label class="label">Opciones iniciales (separadas por coma)</label>
+                <input id="new-cat-opts" class="input" placeholder="Opción 1, Opción 2, Opción 3" />
+              </div>
+              <div style="display:flex; align-items:end; gap:0.5rem;">
+                <button type="submit" class="glow-btn glow-btn-primary" style="width:100%;">
+                  Crear categoría
+                </button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+
+      if (!categories.length) {
+        html += `<div class="panel" style="color:var(--text-dim);">No hay categorías creadas en esta sección.</div>`;
+      } else {
+        html += '<div style="display:flex; flex-direction:column; gap:1rem;" id="award-cat-list"></div>';
+      }
+
+      root.innerHTML = html;
+
+      if (state.isAdmin) {
+        document.getElementById('btn-open-deck')?.addEventListener('click', () => openDeck(activeSection));
+
+        document.getElementById('toggle-vis-btn')?.addEventListener('click', () => {
+          updateSettings(
+            isPrincipal
+              ? { principalPublicVisible: !s.principalPublicVisible }
+              : { normalPublicVisible: !s.normalPublicVisible }
+          );
+        });
+
+        document.getElementById('toggle-vote-btn')?.addEventListener('click', () => {
+          updateSettings(
+            isPrincipal
+              ? { principalVotingOpen: !s.principalVotingOpen }
+              : { normalVotingOpen: !s.normalVotingOpen }
+          );
+        });
+
+        document.getElementById('phase-select')?.addEventListener('change', (e) => {
+          const val = e.target.value;
+          updateSettings(isPrincipal ? { principalVotePhase: val } : { normalVotePhase: val });
+        });
+
+        document.getElementById('new-award-cat-form')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const title = document.getElementById('new-cat-title').value;
+          const description = document.getElementById('new-cat-desc').value;
+          const optsRaw = document.getElementById('new-cat-opts').value;
+          const options = optsRaw
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean);
+
+          const res = await fetch('/api/awards/categories', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ section: activeSection, title, description, options }),
+          });
+          if (!res.ok) {
+            window.showToast('Error al crear categoría.', true);
+            return;
+          }
+          window.showToast('Categoría creada.');
+          await loadAwards();
+        });
+      }
+
+      const listEl = document.getElementById('award-cat-list');
+      if (!listEl) return;
+
+      categories.forEach((cat) => {
+        const card = document.createElement('article');
+        card.className = 'panel';
+        const canVoteNow = state.isAdmin || (isVotingOpen && phase !== 'closed');
+
+        let bodyHtml = `
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.85rem;">
+            <div>
+              <h3 style="margin:0; font-size:1.12rem;">${cat.title}</h3>
+              ${cat.description ? `<p style="margin:0.25rem 0 0 0; color:var(--text-muted); font-size:0.86rem;">${cat.description}</p>` : ''}
+            </div>
+            <div style="display:flex; gap:0.45rem; align-items:center;">
+              <span class="badge">Votos categoría: ${cat.categoryApprovalVotes}</span>
+              ${state.isAdmin ? `<button type="button" class="glow-btn glow-btn-danger glow-btn-sm del-cat-btn">Eliminar</button>` : ''}
+            </div>
+          </div>
+        `;
+
+        if (phase === 'categories' && canVoteNow) {
+          bodyHtml += `
+            <div style="margin-bottom:0.75rem;">
+              <button type="button" class="glow-btn ${cat.myCategoryVoted ? 'glow-btn-primary' : ''} vote-cat-btn">
+                ${cat.myCategoryVoted ? '✓ Categoría aprobada (quitar voto)' : 'Votar para incluir esta categoría'}
+              </button>
+            </div>
+          `;
+        }
+
+        bodyHtml += `<div class="opts-container" style="display:flex; flex-direction:column; gap:0.5rem;"></div>`;
+
+        if (canVoteNow && phase === 'nominees' && cat.allowUserNominees) {
+          bodyHtml += `
+            <form class="writein-form" style="display:flex; gap:0.5rem; margin-top:0.75rem; flex-wrap:wrap;">
+              <input class="input writein-input" style="flex:1; min-width:200px;" placeholder="Proponer otro nominado..." />
+              <button type="submit" class="glow-btn glow-btn-sm">Proponer y votar</button>
+            </form>
+          `;
+        }
+
+        if (state.isAdmin) {
+          bodyHtml += `
+            <form class="admin-add-opt-form" style="display:flex; gap:0.5rem; margin-top:0.85rem; padding-top:0.85rem; border-top:1px solid var(--border); flex-wrap:wrap;">
+              <input class="input opt-name-in" style="flex:1; min-width:160px;" placeholder="Nueva opción / nominado..." required />
+              <input class="input opt-sub-in" style="flex:1; min-width:160px;" placeholder="Subtítulo opcional..." />
+              <button type="submit" class="glow-btn glow-btn-sm">+ Añadir opción</button>
+            </form>
+          `;
+        }
+
+        card.innerHTML = bodyHtml;
+
+        card.querySelector('.del-cat-btn')?.addEventListener('click', async () => {
+          await fetch(`/api/awards/categories?id=${encodeURIComponent(cat.id)}`, { method: 'DELETE' });
+          window.showToast('Categoría eliminada.');
+          await loadAwards();
+        });
+
+        card.querySelector('.vote-cat-btn')?.addEventListener('click', () => {
+          castVote({ categoryId: cat.id, voteType: 'category' });
+        });
+
+        card.querySelector('.writein-form')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const val = card.querySelector('.writein-input').value.trim();
+          if (!val) return;
+          await castVote({ categoryId: cat.id, voteType: 'nominee', writeInName: val });
+        });
+
+        card.querySelector('.admin-add-opt-form')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const name = card.querySelector('.opt-name-in').value.trim();
+          const subtitle = card.querySelector('.opt-sub-in').value.trim();
+          if (!name) return;
+          await fetch('/api/awards/categories', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: cat.id, addOption: { name, subtitle } }),
+          });
+          window.showToast('Opción añadida.');
+          await loadAwards();
+        });
+
+        const optsContainer = card.querySelector('.opts-container');
+        cat.options.forEach((opt) => {
+          const isSelected =
+            (phase === 'nominees' && cat.myNomineeOptionId === opt.id) ||
+            (phase === 'winners' && cat.myWinnerOptionId === opt.id);
+
+          const row = document.createElement('div');
+          row.className = 'vote-opt' + (isSelected ? ' selected' : '');
+          row.innerHTML = `
+            <div>
+              <div style="font-weight:600; font-size:0.92rem;">
+                ${opt.isWinner ? '★ ' : ''}${opt.name}
+                ${opt.isWinner ? '<span class="badge" style="margin-left:0.35rem; color:#fbbf24;">GANADOR</span>' : ''}
+              </div>
+              ${opt.subtitle ? `<div style="font-size:0.78rem; color:var(--text-dim);">${opt.subtitle}</div>` : ''}
+            </div>
+            <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+              <span class="badge">Nom: ${opt.nomineeVotes}</span>
+              <span class="badge">Final: ${opt.winnerVotes}</span>
+              ${
+                canVoteNow && (phase === 'nominees' || phase === 'winners')
+                  ? `<button type="button" class="glow-btn glow-btn-sm ${isSelected ? 'glow-btn-primary' : ''} vote-opt-btn">${isSelected ? 'Votado' : 'Votar'}</button>`
+                  : ''
+              }
+              ${
+                state.isAdmin
+                  ? `<button type="button" class="glow-btn glow-btn-sm crown-btn" title="Marcar ganador oficial">${opt.isWinner ? 'Quitar ★' : '★ Ganador'}</button>
+                     <button type="button" class="glow-btn glow-btn-danger glow-btn-sm rm-opt-btn">✕</button>`
+                  : ''
+              }
+            </div>
+          `;
+
+          row.querySelector('.vote-opt-btn')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            castVote({
+              categoryId: cat.id,
+              voteType: phase === 'winners' ? 'winner' : 'nominee',
+              optionId: opt.id,
+            });
+          });
+
+          row.querySelector('.crown-btn')?.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await fetch('/api/awards/categories', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                id: cat.id,
+                markWinnerOptionId: opt.isWinner ? '' : opt.id,
+              }),
+            });
+            await loadAwards();
+          });
+
+          row.querySelector('.rm-opt-btn')?.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await fetch('/api/awards/categories', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: cat.id, removeOptionId: opt.id }),
+            });
+            await loadAwards();
+          });
+
+          optsContainer.appendChild(row);
+        });
+
+        listEl.appendChild(card);
+      });
+    }
+
+    loadAwards();
+  })();
+</script>

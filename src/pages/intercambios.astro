@@ -1,0 +1,580 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { getCurrentUser } from '../lib/auth';
+
+const currentUser = await getCurrentUser(Astro.cookies);
+const partnerParam = Astro.url.searchParams.get('partner') || '';
+---
+
+<Layout title="Intercambios — SaboteadoresOG (Official Gacha)">
+  {
+    !currentUser ? (
+      <div class="panel" style="text-align: center; padding: 3rem;">
+        <h1 style="margin: 0 0 0.5rem 0;">Centro de Intercambios</h1>
+        <p style="margin: 0 0 1.25rem 0; color: var(--text-muted);">
+          Inicia sesión para proponer, aceptar, rechazar, cancelar o contraofertar intercambios de cartas.
+        </p>
+        <button type="button" id="trade-login-btn" class="glow-btn glow-btn-primary">
+          Iniciar sesión
+        </button>
+      </div>
+    ) : (
+      <>
+        <div style="margin-bottom: 1.25rem;">
+          <h1 style="margin: 0; font-size: 1.6rem;">Intercambios</h1>
+          <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.9rem;">
+            Si enviaste una oferta puedes <strong style="color: var(--text);">cancelarla</strong>. Si la recibiste puedes
+            <strong style="color: var(--text);">aceptar</strong>, <strong style="color: var(--text);">rechazar</strong> o <strong style="color: var(--text);">contraofertar</strong>.
+          </p>
+        </div>
+
+        <!-- Propose New Trade -->
+        <section class="panel" style="margin-bottom: 1.5rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem;">
+            <h2 style="margin: 0; font-size: 1.15rem;">Proponer nuevo intercambio</h2>
+            <div style="min-width: 240px;">
+              <select id="partner-select" class="select">
+                <option value="">Selecciona un jugador...</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2" style="gap: 1rem;">
+            <div class="panel-soft">
+              <div style="display: flex; justify-content: space-between; margin-bottom: 0.6rem;">
+                <strong style="font-size: 0.9rem;">Tus cartas a ofrecer</strong>
+                <span id="my-selected-count" class="badge">0 seleccionadas</span>
+              </div>
+              <div id="my-trade-cards" class="trade-card-picker"></div>
+            </div>
+
+            <div class="panel-soft">
+              <div style="display: flex; justify-content: space-between; margin-bottom: 0.6rem;">
+                <strong style="font-size: 0.9rem;" id="partner-cards-title">Cartas del jugador</strong>
+                <span id="partner-selected-count" class="badge">0 seleccionadas</span>
+              </div>
+              <div id="partner-trade-cards" class="trade-card-picker">
+                <p style="color: var(--text-dim); font-size: 0.84rem; margin: 0;">
+                  Elige un jugador arriba para ver sus cartas.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 0.75rem; margin-top: 1rem; flex-wrap: wrap; align-items: center;">
+            <input
+              id="trade-note"
+              class="input"
+              style="flex: 1; min-width: 220px;"
+              placeholder="Nota opcional para el intercambio..."
+              maxlength="300"
+            />
+            <button type="button" id="send-trade-btn" class="glow-btn glow-btn-primary">
+              Enviar oferta de intercambio
+            </button>
+          </div>
+        </section>
+
+        <!-- Pending Trades -->
+        <section style="margin-bottom: 1.5rem;">
+          <h2 style="margin: 0 0 0.9rem 0; font-size: 1.15rem;">Ofertas pendientes</h2>
+          <div id="pending-trades-list" style="display: flex; flex-direction: column; gap: 1rem;"></div>
+        </section>
+
+        <!-- History -->
+        <section>
+          <h2 style="margin: 0 0 0.9rem 0; font-size: 1.15rem;">Historial de intercambios</h2>
+          <div id="history-trades-list" style="display: flex; flex-direction: column; gap: 0.85rem;"></div>
+        </section>
+
+        <!-- Countertrade Modal -->
+        <div id="counter-modal" class="modal-backdrop">
+          <div class="modal-box" style="max-width: 820px; max-height: 90vh; overflow-y: auto;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+              <h2 style="margin: 0; font-size: 1.2rem;">Enviar contraoferta</h2>
+              <button type="button" id="close-counter-btn" class="glow-btn glow-btn-sm">✕</button>
+            </div>
+            <p style="margin: 0 0 1rem 0; color: var(--text-muted); font-size: 0.86rem;">
+              Ajusta las cartas de ambos lados. Al enviar la contraoferta, el otro jugador podrá aceptarla, rechazarla o contraofertar de nuevo.
+            </p>
+            <div class="grid-2" style="gap: 1rem;">
+              <div class="panel-soft">
+                <strong style="display: block; margin-bottom: 0.5rem; font-size: 0.86rem;" id="counter-init-label">Cartas del iniciador</strong>
+                <div id="counter-init-picker" class="trade-card-picker"></div>
+              </div>
+              <div class="panel-soft">
+                <strong style="display: block; margin-bottom: 0.5rem; font-size: 0.86rem;" id="counter-rec-label">Cartas del destinatario</strong>
+                <div id="counter-rec-picker" class="trade-card-picker"></div>
+              </div>
+            </div>
+            <div style="display: flex; gap: 0.75rem; margin-top: 1rem; flex-wrap: wrap;">
+              <input id="counter-note" class="input" style="flex: 1;" placeholder="Mensaje de contraoferta..." />
+              <button type="button" id="submit-counter-btn" class="glow-btn glow-btn-primary">
+                Confirmar contraoferta
+              </button>
+            </div>
+          </div>
+        </div>
+      </>
+    )
+  }
+</Layout>
+
+<style is:global>
+  .trade-card-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 0.55rem;
+    max-height: 290px;
+    overflow-y: auto;
+    padding-right: 0.2rem;
+    align-items: start;
+  }
+  .mini-pick {
+    min-width: 0;
+    overflow: hidden;
+    background: #131519;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    padding: 0.4rem;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.3rem;
+    font-size: 0.75rem;
+    text-align: left;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .mini-pick img {
+    display: block;
+    width: 100%;
+    height: 112px;
+    flex: 0 0 112px;
+    object-fit: cover;
+    border-radius: 6px;
+    background: #272a30;
+  }
+  .mini-pick.selected {
+    border-color: #f3f4f6;
+    background: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 0 12px rgba(255, 255, 255, 0.18);
+  }
+  .mini-pick[data-holo='true'] {
+    border-color: rgba(251, 191, 36, .75);
+    box-shadow: 0 0 10px rgba(251, 191, 36, .18);
+  }
+  .trade-stack-modal-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: .65rem;
+    max-height: 65vh;
+    overflow: auto;
+  }
+  .trade-stack-copy { min-height: 205px; }
+  .trade-stack-copy img { height: 120px; flex-basis: 120px; }
+  .trade-stack-open { position: relative; }
+  .trade-stack-count { position:absolute;top:.55rem;right:.55rem; }
+</style>
+
+<script define:vars={{ currentUserId: currentUser ? String(currentUser._id) : '', partnerParam }}>
+  window.__TRADE_CTX = { currentUserId, partnerParam };
+</script>
+
+<script is:inline>
+  (function () {
+    const loginBtn = document.getElementById('trade-login-btn');
+    if (loginBtn) {
+      loginBtn.addEventListener('click', () => window.openAuthModal && window.openAuthModal());
+      return;
+    }
+
+    const ctx = window.__TRADE_CTX;
+    if (!ctx || !ctx.currentUserId) return;
+
+    const partnerSelect = document.getElementById('partner-select');
+    const myPicker = document.getElementById('my-trade-cards');
+    const partnerPicker = document.getElementById('partner-trade-cards');
+    const myCountEl = document.getElementById('my-selected-count');
+    const partnerCountEl = document.getElementById('partner-selected-count');
+    const partnerTitleEl = document.getElementById('partner-cards-title');
+
+    let myInventory = [];
+    let partnerInventory = [];
+    const selectedMine = new Set();
+    const selectedPartner = new Set();
+
+    const stackModal = document.createElement('div');
+    stackModal.className = 'modal-backdrop';
+    stackModal.innerHTML = `<div class="modal-box" style="max-width:900px;max-height:90vh;overflow:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:.5rem;">
+        <h2 class="trade-stack-title" style="margin:0;font-size:1.15rem;">Copias de la carta</h2>
+        <button type="button" class="glow-btn glow-btn-sm trade-stack-close" aria-label="Cerrar">✕</button>
+      </div>
+      <p class="trade-stack-hint" style="margin:0 0 .8rem;color:var(--text-muted);font-size:.82rem;">Todas las copias están aquí; las Holo también se incluyen. Pulsa las cartas que quieras seleccionar.</p>
+      <div class="trade-stack-modal-grid"></div>
+    </div>`;
+    document.body.appendChild(stackModal);
+    stackModal.querySelector('.trade-stack-close').addEventListener('click', () => stackModal.classList.remove('open'));
+    stackModal.addEventListener('click', (event) => { if (event.target === stackModal) stackModal.classList.remove('open'); });
+    let activeStack = null;
+
+    function variantRank(item) {
+      return item.variant === 'abnormal' ? 3 : item.variant === 'inverted' ? 2 : 1;
+    }
+
+    function openTradeStack(copies, selectedSet, onUpdate, container, items) {
+      const sorted = [...copies].sort((a, b) => Number(b.isHolographic) - Number(a.isHolographic)
+        || variantRank(b) - variantRank(a) || b.value - a.value);
+      activeStack = { selectedSet, onUpdate, container, items };
+      stackModal.querySelector('.trade-stack-title').textContent = `${sorted[0].name} · ${sorted.length} cartas`;
+      const grid = stackModal.querySelector('.trade-stack-modal-grid');
+      grid.innerHTML = '';
+      sorted.forEach((item) => {
+        const copyButton = document.createElement('button');
+        copyButton.type = 'button';
+        copyButton.className = 'mini-pick trade-stack-copy' + (selectedSet.has(item.userCardId) ? ' selected' : '');
+        copyButton.dataset.holo = item.isHolographic ? 'true' : 'false';
+        if (item.variant === 'inverted') copyButton.style.filter = 'invert(1)';
+        copyButton.innerHTML = `<img src="${item.imageUrl}" alt="${item.name}" style="${item.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" />
+          <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${item.name}</strong>
+          <span style="color:var(--text-muted);font-size:.72rem;">${item.cardClass} · ${item.isHolographic ? '✦ Holo' : item.variant === 'inverted' ? 'Invertida' : item.variant === 'abnormal' ? 'Anormal' : 'Normal'}</span>
+          <span style="color:var(--text-muted);font-size:.72rem;">Valor ${item.value} · ${new Date(item.obtainedAt).toLocaleDateString()}</span>`;
+        copyButton.addEventListener('click', () => {
+          if (selectedSet.has(item.userCardId)) selectedSet.delete(item.userCardId);
+          else selectedSet.add(item.userCardId);
+          openTradeStack(copies, selectedSet, onUpdate, container, items);
+          onUpdate();
+          renderPicker(container, items, selectedSet, onUpdate);
+        });
+        grid.appendChild(copyButton);
+      });
+      stackModal.querySelector('.trade-stack-hint').textContent = `${selectedSet.size} cartas seleccionadas en esta oferta. Puedes elegir varias copias.`;
+      stackModal.classList.add('open');
+    }
+
+    function renderPicker(container, items, selectedSet, onUpdate) {
+      container.innerHTML = '';
+      if (!items.length) {
+        container.innerHTML = '<p style="color:var(--text-dim); font-size:0.82rem; margin:0;">Sin cartas disponibles.</p>';
+        return;
+      }
+      const grouped = new Map();
+      items.forEach((item) => {
+        const copies = grouped.get(item.cardId) || [];
+        copies.push(item);
+        grouped.set(item.cardId, copies);
+      });
+      grouped.forEach((copies) => {
+        copies.sort((a, b) => Number(b.isHolographic) - Number(a.isHolographic)
+          || variantRank(b) - variantRank(a) || b.value - a.value);
+        const representative = copies[0];
+        const selectedCopies = copies.filter((item) => selectedSet.has(item.userCardId)).length;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mini-pick trade-stack-open' + (selectedCopies ? ' selected' : '');
+        btn.dataset.holo = representative.isHolographic ? 'true' : 'false';
+        if (representative.variant === 'inverted') btn.style.filter = 'invert(1)';
+        btn.innerHTML = `
+          <img src="${representative.imageUrl}" alt="${representative.name}" style="${representative.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" />
+          <span class="badge trade-stack-count">×${copies.length}</span>
+          <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${representative.name}</strong>
+          <span style="color:var(--text-muted);font-size:.7rem;">${representative.cardClass}${representative.isHolographic ? ' · ✦ Holo' : representative.variant === 'inverted' ? ' · Invertida' : representative.variant === 'abnormal' ? ' · Anormal' : ''} · ${representative.value}</span>
+          <span style="color:var(--text-dim);font-size:.68rem;">${selectedCopies ? `${selectedCopies} seleccionadas · ` : ''}Toca para ver copias</span>
+        `;
+        btn.addEventListener('click', () => openTradeStack(copies, selectedSet, onUpdate, container, items));
+        container.appendChild(btn);
+      });
+    }
+
+    async function loadSetup() {
+      const [usersRes, myInvRes] = await Promise.all([
+        fetch('/api/users'),
+        fetch(`/api/inventory?userId=${encodeURIComponent(ctx.currentUserId)}`),
+      ]);
+      const usersData = await usersRes.json();
+      const myInvData = await myInvRes.json();
+
+      myInventory = myInvData.items || [];
+      renderPicker(myPicker, myInventory, selectedMine, () => {
+        myCountEl.textContent = `${selectedMine.size} seleccionadas`;
+      });
+
+      const others = (usersData.users || []).filter((u) => u.id !== ctx.currentUserId);
+      others.forEach((u) => {
+        const opt = document.createElement('option');
+        opt.value = u.id;
+        opt.textContent = `${u.username} (${u.cardCount} cartas)`;
+        partnerSelect.appendChild(opt);
+      });
+
+      if (ctx.partnerParam && others.some((o) => o.id === ctx.partnerParam)) {
+        partnerSelect.value = ctx.partnerParam;
+        await loadPartnerInventory(ctx.partnerParam);
+      }
+    }
+
+    async function loadPartnerInventory(partnerId) {
+      selectedPartner.clear();
+      partnerCountEl.textContent = '0 seleccionadas';
+      if (!partnerId) {
+        partnerInventory = [];
+        partnerTitleEl.textContent = 'Cartas del jugador';
+        partnerPicker.innerHTML = '<p style="color:var(--text-dim); font-size:0.84rem; margin:0;">Elige un jugador arriba.</p>';
+        return;
+      }
+      const selectedOpt = partnerSelect.options[partnerSelect.selectedIndex];
+      partnerTitleEl.textContent = `Cartas de ${selectedOpt ? selectedOpt.textContent.split(' (')[0] : 'Jugador'}`;
+      const res = await fetch(`/api/inventory?userId=${encodeURIComponent(partnerId)}`);
+      const data = await res.json();
+      partnerInventory = data.items || [];
+      renderPicker(partnerPicker, partnerInventory, selectedPartner, () => {
+        partnerCountEl.textContent = `${selectedPartner.size} seleccionadas`;
+      });
+    }
+
+    partnerSelect.addEventListener('change', () => loadPartnerInventory(partnerSelect.value));
+
+    document.getElementById('send-trade-btn').addEventListener('click', async () => {
+      const recipientId = partnerSelect.value;
+      if (!recipientId) {
+        window.showToast('Selecciona un jugador para intercambiar.', true);
+        return;
+      }
+      if (selectedMine.size === 0 || selectedPartner.size === 0) {
+        window.showToast('Elige al menos 1 carta tuya y 1 carta del otro jugador.', true);
+        return;
+      }
+      const res = await fetch('/api/trades', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recipientId,
+          offeredUserCardIds: Array.from(selectedMine),
+          requestedUserCardIds: Array.from(selectedPartner),
+          note: document.getElementById('trade-note').value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        window.showToast(data.error || 'No se pudo enviar la oferta.', true);
+        return;
+      }
+      window.showToast('Oferta de intercambio enviada.');
+      selectedMine.clear();
+      selectedPartner.clear();
+      document.getElementById('trade-note').value = '';
+      myCountEl.textContent = '0 seleccionadas';
+      partnerCountEl.textContent = '0 seleccionadas';
+      renderPicker(myPicker, myInventory, selectedMine, () => {
+        myCountEl.textContent = `${selectedMine.size} seleccionadas`;
+      });
+      renderPicker(partnerPicker, partnerInventory, selectedPartner, () => {
+        partnerCountEl.textContent = `${selectedPartner.size} seleccionadas`;
+      });
+      loadTrades();
+    });
+
+    function renderCardPill(c) {
+      return `
+        <div class="panel-soft" style="display:flex; align-items:center; gap:0.55rem; padding:0.45rem 0.6rem;">
+          <img src="${c.imageUrl}" style="width:34px; height:44px; object-fit:cover; border-radius:6px;" />
+          <div>
+            <div style="font-size:0.82rem; font-weight:600;">${c.name}</div>
+            <div style="font-size:0.72rem; color:var(--text-muted);">${c.cardClass}${c.isHolographic ? ' ✦ Holo' : ''}${c.variant === 'inverted' ? ' · Invertida' : c.variant === 'abnormal' ? ' · Anormal' : ''} · ${c.value}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Countertrade modal state
+    const counterModal = document.getElementById('counter-modal');
+    const counterInitPicker = document.getElementById('counter-init-picker');
+    const counterRecPicker = document.getElementById('counter-rec-picker');
+    let activeCounterTrade = null;
+    const counterInitSet = new Set();
+    const counterRecSet = new Set();
+
+    document.getElementById('close-counter-btn').addEventListener('click', () => {
+      counterModal.classList.remove('open');
+    });
+
+    async function openCounterModal(trade) {
+      activeCounterTrade = trade;
+      counterInitSet.clear();
+      counterRecSet.clear();
+      trade.initiatorCards.forEach((c) => counterInitSet.add(c.userCardId));
+      trade.recipientCards.forEach((c) => counterRecSet.add(c.userCardId));
+
+      document.getElementById('counter-init-label').textContent = `Cartas de ${trade.initiator.username}`;
+      document.getElementById('counter-rec-label').textContent = `Cartas de ${trade.recipient.username}`;
+      document.getElementById('counter-note').value = '';
+
+      const [initRes, recRes] = await Promise.all([
+        fetch(`/api/inventory?userId=${encodeURIComponent(trade.initiator.id)}`),
+        fetch(`/api/inventory?userId=${encodeURIComponent(trade.recipient.id)}`),
+      ]);
+      const initData = await initRes.json();
+      const recData = await recRes.json();
+
+      renderPicker(counterInitPicker, initData.items || [], counterInitSet, () => {});
+      renderPicker(counterRecPicker, recData.items || [], counterRecSet, () => {});
+      counterModal.classList.add('open');
+    }
+
+    document.getElementById('submit-counter-btn').addEventListener('click', async () => {
+      if (!activeCounterTrade) return;
+      const res = await fetch(`/api/trades/${activeCounterTrade.id}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'counter',
+          initiatorCardIds: Array.from(counterInitSet),
+          recipientCardIds: Array.from(counterRecSet),
+          note: document.getElementById('counter-note').value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        window.showToast(data.error || 'Error al contraofertar.', true);
+        return;
+      }
+      counterModal.classList.remove('open');
+      window.showToast('Contraoferta enviada.');
+      loadTrades();
+    });
+
+    async function respondTrade(tradeId, action) {
+      const res = await fetch(`/api/trades/${tradeId}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        window.showToast(data.error || 'No se pudo completar la acción.', true);
+        return;
+      }
+      const labels = {
+        accept: '¡Intercambio completado!',
+        reject: 'Oferta rechazada.',
+        cancel: 'Oferta cancelada.',
+      };
+      window.showToast(labels[action] || 'Actualizado.');
+      await loadSetup();
+      await loadTrades();
+    }
+
+    const STATUS_LABELS = {
+      pending: 'Pendiente',
+      accepted: 'Aceptado',
+      rejected: 'Rechazado',
+      cancelled: 'Cancelado',
+    };
+
+    async function loadTrades() {
+      const res = await fetch('/api/trades');
+      const data = await res.json();
+      const trades = data.trades || [];
+
+      const pendingEl = document.getElementById('pending-trades-list');
+      const historyEl = document.getElementById('history-trades-list');
+      pendingEl.innerHTML = '';
+      historyEl.innerHTML = '';
+
+      const pending = trades.filter((t) => t.status === 'pending');
+      const history = trades.filter((t) => t.status !== 'pending');
+
+      if (!pending.length) {
+        pendingEl.innerHTML = '<div class="panel" style="color:var(--text-dim);">No tienes ofertas pendientes.</div>';
+      }
+
+      pending.forEach((t) => {
+        const card = document.createElement('article');
+        card.className = 'panel';
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.85rem;">
+            <div>
+              <strong>${t.initiator.username}</strong>
+              <span style="color:var(--text-dim);"> ↔ </span>
+              <strong>${t.recipient.username}</strong>
+              ${t.counterCount > 0 ? `<span class="badge" style="margin-left:0.4rem;">Contraoferta #${t.counterCount}</span>` : ''}
+            </div>
+            <span class="badge">${t.canAcceptRejectCounter ? 'Tu turno para responder' : 'Esperando respuesta'}</span>
+          </div>
+
+          <div class="grid-2" style="gap:0.85rem;">
+            <div>
+              <div class="label">Ofrece ${t.initiator.username}</div>
+              <div style="display:flex; flex-direction:column; gap:0.45rem;">
+                ${t.initiatorCards.map(renderCardPill).join('')}
+              </div>
+            </div>
+            <div>
+              <div class="label">Ofrece ${t.recipient.username}</div>
+              <div style="display:flex; flex-direction:column; gap:0.45rem;">
+                ${t.recipientCards.map(renderCardPill).join('')}
+              </div>
+            </div>
+          </div>
+
+          ${t.note ? `<p style="margin:0.75rem 0 0 0; font-size:0.83rem; color:var(--text-muted);">“${t.note}”</p>` : ''}
+
+          <div class="trade-actions" style="display:flex; gap:0.55rem; flex-wrap:wrap; margin-top:1rem; border-top:1px solid var(--border); padding-top:0.85rem;"></div>
+        `;
+
+        const actionsBox = card.querySelector('.trade-actions');
+        if (t.canAcceptRejectCounter) {
+          const acceptBtn = document.createElement('button');
+          acceptBtn.className = 'glow-btn glow-btn-primary glow-btn-sm';
+          acceptBtn.textContent = 'Aceptar intercambio';
+          acceptBtn.addEventListener('click', () => respondTrade(t.id, 'accept'));
+
+          const counterBtn = document.createElement('button');
+          counterBtn.className = 'glow-btn glow-btn-sm';
+          counterBtn.textContent = 'Contraofertar';
+          counterBtn.addEventListener('click', () => openCounterModal(t));
+
+          const rejectBtn = document.createElement('button');
+          rejectBtn.className = 'glow-btn glow-btn-danger glow-btn-sm';
+          rejectBtn.textContent = 'Rechazar';
+          rejectBtn.addEventListener('click', () => respondTrade(t.id, 'reject'));
+
+          actionsBox.append(acceptBtn, counterBtn, rejectBtn);
+        } else if (t.canCancel) {
+          const cancelBtn = document.createElement('button');
+          cancelBtn.className = 'glow-btn glow-btn-danger glow-btn-sm';
+          cancelBtn.textContent = 'Cancelar oferta';
+          cancelBtn.addEventListener('click', () => respondTrade(t.id, 'cancel'));
+          actionsBox.append(cancelBtn);
+        }
+
+        pendingEl.appendChild(card);
+      });
+
+      if (!history.length) {
+        historyEl.innerHTML = '<div class="panel" style="color:var(--text-dim);">Aún no hay historial de intercambios.</div>';
+      }
+
+      history.forEach((t) => {
+        const card = document.createElement('article');
+        card.className = 'panel-soft';
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+            <div>
+              <strong>${t.initiator.username}</strong> ↔ <strong>${t.recipient.username}</strong>
+              <span style="font-size:0.8rem; color:var(--text-dim); margin-left:0.5rem;">
+                (${t.initiatorCards.length} ↔ ${t.recipientCards.length} cartas)
+              </span>
+            </div>
+            <span class="badge">${STATUS_LABELS[t.status] || t.status}</span>
+          </div>
+        `;
+        historyEl.appendChild(card);
+      });
+    }
+
+    loadSetup();
+    loadTrades();
+  })();
+</script>

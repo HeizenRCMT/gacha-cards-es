@@ -1,0 +1,553 @@
+---
+import '../styles/global.css';
+import { getCurrentUser, getOAuthConfigStatus, serializeUser } from '../lib/auth';
+import { connectDB } from '../lib/db';
+import { AwardSettings } from '../models/AwardSettings';
+
+interface Props {
+  title?: string;
+}
+
+const { title = 'SaboteadoresOG (Official Gacha)' } = Astro.props;
+const currentUserDoc = await getCurrentUser(Astro.cookies);
+const user = currentUserDoc ? serializeUser(currentUserDoc, true) : null;
+const oauth = getOAuthConfigStatus();
+
+await connectDB();
+const awardSettings = await AwardSettings.findOne({ key: 'main' });
+const showAwardsNav =
+  user?.role === 'admin' ||
+  Boolean(awardSettings?.normalPublicVisible) ||
+  Boolean(awardSettings?.principalPublicVisible);
+
+const currentPath = Astro.url.pathname;
+const authError = Astro.url.searchParams.get('authError');
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <div class="topbar-left">
+          <a href="/" class="brand">
+            <span class="brand-dot"></span>
+            <span style="display: flex; flex-direction: column; line-height: 1.1;">
+              <span>SaboteadoresOG</span>
+              <span style="color: var(--text-dim); font-weight: 500; font-size: 0.65rem; letter-spacing: 0.08em;">
+                OFFICIAL GACHA
+              </span>
+            </span>
+          </a>
+
+          <nav class="nav-links">
+            <a href="/" class={`nav-link ${currentPath === '/' ? 'active' : ''}`}>Sobres</a>
+            <a href="/coleccion" class={`nav-link ${currentPath.startsWith('/coleccion') ? 'active' : ''}`}>
+              Colección
+            </a>
+            <a href="/indice" class={`nav-link ${currentPath.startsWith('/indice') ? 'active' : ''}`}>
+              Índice
+            </a>
+            <a
+              href="/intercambios"
+              class={`nav-link ${currentPath.startsWith('/intercambios') ? 'active' : ''}`}
+            >
+              Intercambios
+            </a>
+            <a href="/amigos" class={`nav-link ${currentPath.startsWith('/amigos') ? 'active' : ''}`}>
+              Amigos
+            </a>
+            <a href="/clanes" class={`nav-link ${currentPath.startsWith('/clanes') ? 'active' : ''}`}>
+              Clanes
+            </a>
+            <a
+              href="/leaderboard"
+              class={`nav-link ${currentPath.startsWith('/leaderboard') ? 'active' : ''}`}
+            >
+              Leaderboard
+            </a>
+            <a href="/logros" class={`nav-link ${currentPath.startsWith('/logros') ? 'active' : ''}`}>Logros</a>
+            {
+              showAwardsNav && (
+                <a
+                  href="/premios"
+                  class={`nav-link ${currentPath.startsWith('/premios') ? 'active' : ''}`}
+                >
+                  Premios
+                </a>
+              )
+            }
+            <a href="/perfil" class={`nav-link ${currentPath.startsWith('/perfil') ? 'active' : ''}`}>
+              Perfil
+            </a>
+            {
+              user?.role === 'admin' && (
+                <a
+                  href="/admin"
+                  class={`nav-link ${currentPath.startsWith('/admin') ? 'active' : ''}`}
+                >
+                  Admin
+                </a>
+              )
+            }
+          </nav>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" id="sound-toggle-btn" class="glow-btn glow-btn-sm" aria-pressed="true" title="Desactivar sonidos">🔊 Sonido</button>
+          {
+            user ? (
+              <>
+                <span class="badge" id="nav-coins-badge" title="Sobres disponibles">
+                  <span style="color: #fbbf24;">✉</span>
+                  <span id="nav-coins">{user.packCharges}</span>
+                </span>
+                <a href="/perfil" class="user-chip" title="Ir a mi perfil">
+                  {user.avatarUrl ? (
+                    <img src={user.avatarUrl} alt={user.username} class="user-chip-avatar" />
+                  ) : (
+                    <span class="user-chip-fallback">{user.username[0]?.toUpperCase() || 'U'}</span>
+                  )}
+                  <span
+                    class="gradient-text"
+                    style={`background-image: ${user.nameGradient}; font-weight: 600; font-size: 0.84rem;`}
+                  >
+                    {user.username}
+                  </span>
+                  {user.role === 'admin' && (
+                    <span
+                      class="badge"
+                      style="font-size: 0.62rem; color: #fbbf24; border-color: rgba(251,191,36,0.4);"
+                    >
+                      ADMIN
+                    </span>
+                  )}
+                </a>
+                <button type="button" id="logout-btn" class="glow-btn glow-btn-sm">
+                  Salir
+                </button>
+              </>
+            ) : (
+              <button type="button" id="open-auth-btn" class="glow-btn glow-btn-primary glow-btn-sm">
+                Iniciar sesión
+              </button>
+            )
+          }
+        </div>
+      </div>
+    </header>
+
+    <main class="container" style="padding-top: 1.75rem; padding-bottom: 4rem;">
+      <slot />
+    </main>
+
+    <!-- Auth Modal (Solo cuenta propia: OAuth o Correo + Contraseña) -->
+    <div id="auth-modal" class="modal-backdrop">
+      <div class="modal-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+          <div>
+            <h2 style="margin: 0; font-size: 1.15rem;">SaboteadoresOG</h2>
+            <span style="font-size: 0.75rem; color: var(--text-dim);">Accede con tu cuenta</span>
+          </div>
+          <button type="button" id="close-auth-btn" class="glow-btn glow-btn-sm">✕</button>
+        </div>
+
+        {
+          authError && (
+            <div
+              class="panel-soft"
+              style="margin-bottom: 1rem; border-color: rgba(248,113,113,0.4); color: #fca5a5; font-size: 0.85rem;"
+            >
+              Error de autenticación: {authError}
+            </div>
+          )
+        }
+
+        {
+          (oauth.googleConfigured || oauth.microsoftConfigured) && (
+            <div style="display: flex; flex-direction: column; gap: 0.55rem; margin-bottom: 1rem;">
+              {oauth.googleConfigured && (
+                <a href="/api/auth/google" class="glow-btn" style="width: 100%;">
+                  Continuar con Gmail (Google)
+                </a>
+              )}
+              {oauth.microsoftConfigured && (
+                <a href="/api/auth/microsoft" class="glow-btn" style="width: 100%;">
+                  Continuar con Outlook (Microsoft)
+                </a>
+              )}
+            </div>
+          )
+        }
+
+        <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
+          <button type="button" class="glow-btn glow-btn-sm auth-tab-btn" data-tab="login" style="flex:1;">
+            Iniciar sesión
+          </button>
+          <button type="button" class="glow-btn glow-btn-sm auth-tab-btn" data-tab="register" style="flex:1;">
+            Crear cuenta
+          </button>
+        </div>
+
+        <form id="auth-form" style="display: flex; flex-direction: column; gap: 0.75rem;">
+          <div>
+            <label class="label" for="auth-email">Correo electrónico (Gmail / Outlook)</label>
+            <input
+              id="auth-email"
+              type="email"
+              class="input"
+              placeholder="tu.correo@gmail.com"
+              required
+            />
+          </div>
+
+          <div id="auth-username-wrap" style="display: none;">
+            <label class="label" for="auth-username">Nombre de usuario</label>
+            <input id="auth-username" type="text" class="input" placeholder="Tu apodo" maxlength="40" />
+          </div>
+
+          <div>
+            <label class="label" for="auth-password">Contraseña</label>
+            <input
+              id="auth-password"
+              type="password"
+              class="input"
+              placeholder="••••••"
+              required
+            />
+          </div>
+
+          <p id="auth-error-msg" style="color: #f87171; font-size: 0.82rem; margin: 0; display: none;"></p>
+
+          <button type="submit" id="auth-submit-btn" class="glow-btn glow-btn-primary" style="width: 100%; margin-top: 0.25rem;">
+            Entrar
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <div id="global-toast" class="toast"></div>
+
+    <style>
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        background: rgba(16, 17, 19, 0.86);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--border);
+      }
+      .topbar-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        min-height: 62px;
+        flex-wrap: wrap;
+        padding-top: 0.45rem;
+        padding-bottom: 0.45rem;
+      }
+      .topbar-left {
+        display: flex;
+        align-items: center;
+        gap: 1.15rem;
+        flex-wrap: wrap;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        font-size: 0.94rem;
+      }
+      .brand-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #d1d5db;
+        box-shadow: 0 0 10px rgba(255, 255, 255, 0.45);
+      }
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 0.2rem;
+        flex-wrap: wrap;
+      }
+      .nav-link {
+        padding: 0.35rem 0.62rem;
+        border-radius: 8px;
+        font-size: 0.83rem;
+        color: var(--text-muted);
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+      .nav-link:hover {
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.05);
+      }
+      .nav-link.active {
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.09);
+      }
+      .topbar-right {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        flex-wrap: wrap;
+      }
+      .user-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.25rem 0.55rem 0.25rem 0.32rem;
+        border-radius: 999px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+      }
+      .user-chip-avatar,
+      .user-chip-fallback {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        object-fit: cover;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--surface-3);
+        font-size: 0.75rem;
+        font-weight: 700;
+      }
+    </style>
+
+    <script is:inline>
+      (function () {
+        const toggle = document.getElementById('sound-toggle-btn');
+        let enabled = true;
+        try { enabled = localStorage.getItem('sog-sounds') !== 'off'; } catch {}
+        let audioContext = null;
+        let noiseBuffer = null;
+
+        function syncToggle() {
+          if (!toggle) return;
+          toggle.textContent = enabled ? '🔊 Sonido' : '🔇 Silencio';
+          toggle.setAttribute('aria-pressed', String(enabled));
+          toggle.title = enabled ? 'Desactivar sonidos' : 'Activar sonidos';
+        }
+
+        function getAudioContext() {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return null;
+          if (!audioContext) {
+            audioContext = new AudioContextClass();
+            noiseBuffer = audioContext.createBuffer(1, Math.floor(audioContext.sampleRate * 0.5), audioContext.sampleRate);
+            const samples = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+          }
+          if (audioContext.state === 'suspended') audioContext.resume();
+          return audioContext;
+        }
+
+        function tone(ctx, { frequency, endFrequency = frequency, duration = .07, volume = .025, type = 'sine', when = 0 }) {
+          const start = ctx.currentTime + when;
+          const oscillator = ctx.createOscillator();
+          const gain = ctx.createGain();
+          oscillator.type = type;
+          oscillator.frequency.setValueAtTime(frequency, start);
+          oscillator.frequency.exponentialRampToValueAtTime(Math.max(30, endFrequency), start + duration);
+          gain.gain.setValueAtTime(.0001, start);
+          gain.gain.exponentialRampToValueAtTime(volume, start + .008);
+          gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
+          oscillator.connect(gain); gain.connect(ctx.destination);
+          oscillator.start(start); oscillator.stop(start + duration + .01);
+        }
+
+        function rustle(ctx, duration = .36, volume = .055, frequency = 1500) {
+          if (!noiseBuffer) return;
+          const source = ctx.createBufferSource();
+          const filter = ctx.createBiquadFilter();
+          const gain = ctx.createGain();
+          source.buffer = noiseBuffer;
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(frequency, ctx.currentTime);
+          filter.frequency.exponentialRampToValueAtTime(350, ctx.currentTime + duration);
+          gain.gain.setValueAtTime(.0001, ctx.currentTime);
+          gain.gain.linearRampToValueAtTime(volume, ctx.currentTime + .04);
+          gain.gain.exponentialRampToValueAtTime(.0001, ctx.currentTime + duration);
+          source.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+          source.start(); source.stop(ctx.currentTime + duration);
+        }
+
+        window.playUiSound = function (kind = 'click') {
+          if (!enabled) return;
+          const ctx = getAudioContext();
+          if (!ctx) return;
+          if (kind === 'open') {
+            rustle(ctx, .48, .075, 2100);
+            tone(ctx, { frequency: 110, endFrequency: 48, duration: .32, volume: .075, type: 'sine' });
+            tone(ctx, { frequency: 320, endFrequency: 760, duration: .32, volume: .022, type: 'triangle' });
+          } else if (kind === 'flip') {
+            rustle(ctx, .12, .024, 3200);
+            tone(ctx, { frequency: 520, endFrequency: 880, duration: .16, volume: .035, type: 'sine', when: .025 });
+          } else if (kind === 'success') {
+            tone(ctx, { frequency: 660, endFrequency: 880, duration: .12, volume: .03 });
+            tone(ctx, { frequency: 880, endFrequency: 1180, duration: .16, volume: .025, when: .1 });
+          } else {
+            tone(ctx, { frequency: 720, endFrequency: 570, duration: .045, volume: .012, type: 'sine' });
+          }
+        };
+
+        syncToggle();
+        if (toggle) toggle.addEventListener('click', () => {
+          enabled = !enabled;
+          try { localStorage.setItem('sog-sounds', enabled ? 'on' : 'off'); } catch {}
+          syncToggle();
+          if (enabled) window.playUiSound('success');
+        });
+
+        document.addEventListener('click', (event) => {
+          const control = event.target.closest('button, a.glow-btn');
+          if (!control || control.disabled || control.id === 'sound-toggle-btn') return;
+          const kind = control.dataset.sound;
+          if (kind === 'off') return;
+          window.playUiSound(kind || 'click');
+        }, true);
+      })();
+
+      window.showToast = function (msg, isError) {
+        const el = document.getElementById('global-toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.style.borderColor = isError ? 'rgba(248,113,113,0.5)' : 'rgba(255,255,255,0.22)';
+        el.classList.add('show');
+        clearTimeout(window.__toastTimer);
+        window.__toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+      };
+
+      (function () {
+        const PROXIMITY = 165;
+        let pointerX = -9999;
+        let pointerY = -9999;
+        let rafPending = false;
+
+        function updateGlowButtons() {
+          rafPending = false;
+          const btns = document.querySelectorAll('.glow-btn');
+          for (let i = 0; i < btns.length; i++) {
+            const btn = btns[i];
+            const rect = btn.getBoundingClientRect();
+            const clampedX = Math.max(rect.left, Math.min(pointerX, rect.right));
+            const clampedY = Math.max(rect.top, Math.min(pointerY, rect.bottom));
+            const dx = pointerX - clampedX;
+            const dy = pointerY - clampedY;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist < PROXIMITY) {
+              const intensity = Math.max(0, Math.min(1, 1 - dist / PROXIMITY));
+              btn.style.setProperty('--mx', pointerX - rect.left + 'px');
+              btn.style.setProperty('--my', pointerY - rect.top + 'px');
+              btn.style.setProperty('--glow-intensity', intensity.toFixed(3));
+            } else {
+              btn.style.setProperty('--glow-intensity', '0');
+            }
+          }
+        }
+
+        window.addEventListener(
+          'pointermove',
+          function (e) {
+            pointerX = e.clientX;
+            pointerY = e.clientY;
+            if (!rafPending) {
+              rafPending = true;
+              requestAnimationFrame(updateGlowButtons);
+            }
+          },
+          { passive: true }
+        );
+      })();
+
+      (function () {
+        const modal = document.getElementById('auth-modal');
+        const openBtn = document.getElementById('open-auth-btn');
+        const closeBtn = document.getElementById('close-auth-btn');
+        const logoutBtn = document.getElementById('logout-btn');
+        const form = document.getElementById('auth-form');
+        const errEl = document.getElementById('auth-error-msg');
+        const usernameWrap = document.getElementById('auth-username-wrap');
+        const submitBtn = document.getElementById('auth-submit-btn');
+
+        let mode = 'login';
+
+        window.openAuthModal = function () {
+          if (modal) modal.classList.add('open');
+        };
+
+        function setMode(nextMode) {
+          mode = nextMode;
+          document.querySelectorAll('.auth-tab-btn').forEach((b) => {
+            b.classList.toggle('glow-btn-primary', b.getAttribute('data-tab') === mode);
+          });
+          if (usernameWrap) usernameWrap.style.display = mode === 'register' ? 'block' : 'none';
+          if (submitBtn) submitBtn.textContent = mode === 'register' ? 'Registrarme' : 'Entrar';
+          if (errEl) errEl.style.display = 'none';
+        }
+
+        setMode('login');
+
+        if (openBtn) openBtn.addEventListener('click', () => modal && modal.classList.add('open'));
+        if (closeBtn) closeBtn.addEventListener('click', () => modal && modal.classList.remove('open'));
+        if (modal) {
+          modal.addEventListener('click', (e) => {
+            if (e.target === modal) modal.classList.remove('open');
+          });
+        }
+
+        document.querySelectorAll('.auth-tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => setMode(btn.getAttribute('data-tab') || 'login'));
+        });
+
+        if (form) {
+          form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (errEl) errEl.style.display = 'none';
+
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+            const username = document.getElementById('auth-username').value;
+
+            const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
+            const payload =
+              mode === 'register' ? { email, password, username } : { email, password };
+
+            const res = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              if (errEl) {
+                errEl.textContent = data.error || 'Error de acceso.';
+                errEl.style.display = 'block';
+              }
+              return;
+            }
+            window.location.reload();
+          });
+        }
+
+        if (logoutBtn) {
+          logoutBtn.addEventListener('click', async () => {
+            await fetch('/api/auth/logout', { method: 'POST' });
+            window.location.href = '/';
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>

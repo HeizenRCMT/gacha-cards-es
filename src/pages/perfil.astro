@@ -1,0 +1,264 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { getCurrentUser, serializeUser } from '../lib/auth';
+import { DEFAULT_BG_GRADIENTS, DEFAULT_NAME_GRADIENTS } from '../lib/constants';
+import { connectDB } from '../lib/db';
+import { UserCard } from '../models/UserCard';
+
+const currentDoc = await getCurrentUser(Astro.cookies);
+const user = currentDoc ? serializeUser(currentDoc, true) : null;
+
+let stats = { cardCount: 0, totalValue: 0 };
+if (currentDoc) {
+  await connectDB();
+  const cards = await UserCard.find({ ownerId: currentDoc._id }).select('value');
+  stats = {
+    cardCount: cards.length,
+    totalValue: cards.reduce((s, c) => s + (c.value || 0), 0),
+  };
+}
+---
+
+<Layout title="Mi Perfil — SaboteadoresOG (Official Gacha)">
+  {
+    !user ? (
+      <div class="panel" style="text-align: center; padding: 3rem;">
+        <h1 style="margin: 0 0 0.5rem 0;">Personaliza tu perfil</h1>
+        <p style="margin: 0 0 1.25rem 0; color: var(--text-muted);">
+          Inicia sesión para editar tu banner, foto de perfil, gradiente de nombre y fondo al estilo Discord.
+        </p>
+        <button type="button" id="profile-login-btn" class="glow-btn glow-btn-primary">
+          Iniciar sesión
+        </button>
+      </div>
+    ) : (
+      <div class="grid-2" style="align-items: start; gap: 1.5rem;">
+        <!-- Live Discord-Style Profile Card Preview -->
+        <section class="panel" style="padding: 0; overflow: hidden;" id="preview-card">
+          <div
+            id="preview-banner"
+            style={`height: 150px; background-size: cover; background-position: center; background-image: ${user.bannerUrl ? `url('${user.bannerUrl}')` : 'linear-gradient(135deg, #272a31, #15171c)'};`}
+          />
+          <div id="preview-bg" style={`padding: 1.25rem 1.5rem 1.5rem 1.5rem; background: ${user.bgGradient};`}>
+            <div style="display: flex; align-items: flex-end; justify-content: space-between; margin-top: -54px; margin-bottom: 0.9rem;">
+              <img
+                id="preview-avatar"
+                src={user.avatarUrl || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="%23262930"/></svg>'}
+                alt="Foto de perfil"
+                style="width: 88px; height: 88px; border-radius: 50%; object-fit: cover; border: 4px solid #141518; background: #262930;"
+              />
+              <span class="badge">{user.role === 'admin' ? 'ADMIN' : 'JUGADOR'}</span>
+            </div>
+
+            <h2
+              id="preview-username"
+              class="gradient-text"
+              style={`margin: 0 0 0.25rem 0; font-size: 1.45rem; font-weight: 800; background-image: ${user.nameGradient};`}
+            >
+              {user.username}
+            </h2>
+            <p style="margin: 0 0 0.9rem 0; font-size: 0.8rem; color: var(--text-dim);">
+              {user.email}
+            </p>
+            <p id="preview-bio" style="margin: 0 0 1.1rem 0; font-size: 0.9rem; color: var(--text-muted); min-height: 2.4em;">
+              {user.bio || 'Sin biografía todavía.'}
+            </p>
+
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.65rem; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 1rem;">
+              <div class="panel-soft" style="padding: 0.65rem; text-align: center;">
+                <div style="font-size: 0.72rem; color: var(--text-dim);">CARTAS</div>
+                <strong style="font-size: 1.1rem;">{stats.cardCount}</strong>
+              </div>
+              <div class="panel-soft" style="padding: 0.65rem; text-align: center;">
+                <div style="font-size: 0.72rem; color: var(--text-dim);">VALOR TOTAL</div>
+                <strong style="font-size: 1.1rem;">{stats.totalValue}</strong>
+              </div>
+              <div class="panel-soft" style="padding: 0.65rem; text-align: center;">
+                <div style="font-size: 0.72rem; color: var(--text-dim);">MONEDAS</div>
+                <strong style="font-size: 1.1rem;">{user.coins}</strong>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Profile Editor -->
+        <section class="panel">
+          <h1 style="margin: 0 0 1rem 0; font-size: 1.25rem;">Personalizar Perfil</h1>
+          <form id="profile-form" style="display: flex; flex-direction: column; gap: 0.9rem;">
+            <div>
+              <label class="label" for="prof-username">Nombre visible</label>
+              <input id="prof-username" name="username" class="input" value={user.username} maxlength="40" required />
+            </div>
+
+            <div>
+              <label class="label" for="prof-bio">Biografía</label>
+              <textarea id="prof-bio" name="bio" class="textarea" rows="2" maxlength="280" placeholder="Cuéntale a otros qué cartas buscas...">{user.bio}</textarea>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <label class="label" for="prof-avatar-url">Foto de perfil (URL)</label>
+                <input id="prof-avatar-url" name="avatarUrl" class="input" value={user.avatarUrl} placeholder="https://..." />
+                <label class="label" for="prof-avatar-file" style="margin-top: 0.45rem;">O subir archivo de PFP</label>
+                <input id="prof-avatar-file" name="avatarFile" type="file" accept="image/*" class="input" style="padding: 0.35rem;" />
+              </div>
+
+              <div>
+                <label class="label" for="prof-banner-url">Banner (URL)</label>
+                <input id="prof-banner-url" name="bannerUrl" class="input" value={user.bannerUrl} placeholder="https://..." />
+                <label class="label" for="prof-banner-file" style="margin-top: 0.45rem;">O subir archivo de Banner</label>
+                <input id="prof-banner-file" name="bannerFile" type="file" accept="image/*" class="input" style="padding: 0.35rem;" />
+              </div>
+            </div>
+
+            <div>
+              <label class="label" for="prof-name-grad">Gradiente del Nombre</label>
+              <input id="prof-name-grad" name="nameGradient" class="input" value={user.nameGradient} />
+              <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.45rem;">
+                {DEFAULT_NAME_GRADIENTS.map((g) => (
+                  <button type="button" class="glow-btn glow-btn-sm name-grad-preset" data-grad={g.value}>
+                    <span class="gradient-text" style={`background-image: ${g.value}; font-weight: 700;`}>{g.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem;">
+                <span style="font-size: 0.78rem; color: var(--text-dim);">Personalizado:</span>
+                <input type="color" id="name-c1" value="#f3f4f6" />
+                <input type="color" id="name-c2" value="#9ca3af" />
+                <button type="button" id="apply-name-colors" class="glow-btn glow-btn-sm">Aplicar</button>
+              </div>
+            </div>
+
+            <div>
+              <label class="label" for="prof-bg-grad">Gradiente de Fondo del Perfil</label>
+              <input id="prof-bg-grad" name="bgGradient" class="input" value={user.bgGradient} />
+              <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.45rem;">
+                {DEFAULT_BG_GRADIENTS.map((g) => (
+                  <button type="button" class="glow-btn glow-btn-sm bg-grad-preset" data-grad={g.value}>
+                    <span style={`width:12px; height:12px; border-radius:3px; background:${g.value}; border:1px solid rgba(255,255,255,0.2);`} />
+                    {g.label}
+                  </button>
+                ))}
+              </div>
+              <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem;">
+                <span style="font-size: 0.78rem; color: var(--text-dim);">Personalizado:</span>
+                <input type="color" id="bg-c1" value="#17181b" />
+                <input type="color" id="bg-c2" value="#24262b" />
+                <button type="button" id="apply-bg-colors" class="glow-btn glow-btn-sm">Aplicar</button>
+              </div>
+            </div>
+
+            <button type="submit" id="save-profile-btn" class="glow-btn glow-btn-primary" style="margin-top: 0.5rem;">
+              Guardar perfil
+            </button>
+          </form>
+        </section>
+      </div>
+    )
+  }
+</Layout>
+
+<script is:inline>
+  (function () {
+    const loginBtn = document.getElementById('profile-login-btn');
+    if (loginBtn) {
+      loginBtn.addEventListener('click', () => window.openAuthModal && window.openAuthModal());
+      return;
+    }
+
+    const form = document.getElementById('profile-form');
+    if (!form) return;
+
+    const pName = document.getElementById('preview-username');
+    const pBio = document.getElementById('preview-bio');
+    const pAvatar = document.getElementById('preview-avatar');
+    const pBanner = document.getElementById('preview-banner');
+    const pBg = document.getElementById('preview-bg');
+
+    const inName = document.getElementById('prof-username');
+    const inBio = document.getElementById('prof-bio');
+    const inAvatarUrl = document.getElementById('prof-avatar-url');
+    const inBannerUrl = document.getElementById('prof-banner-url');
+    const inAvatarFile = document.getElementById('prof-avatar-file');
+    const inBannerFile = document.getElementById('prof-banner-file');
+    const inNameGrad = document.getElementById('prof-name-grad');
+    const inBgGrad = document.getElementById('prof-bg-grad');
+
+    inName.addEventListener('input', () => (pName.textContent = inName.value || 'Jugador'));
+    inBio.addEventListener('input', () => (pBio.textContent = inBio.value || 'Sin biografía todavía.'));
+    inAvatarUrl.addEventListener('input', () => {
+      if (inAvatarUrl.value.trim()) pAvatar.src = inAvatarUrl.value.trim();
+    });
+    inBannerUrl.addEventListener('input', () => {
+      pBanner.style.backgroundImage = inBannerUrl.value.trim()
+        ? `url('${inBannerUrl.value.trim()}')`
+        : 'linear-gradient(135deg, #272a31, #15171c)';
+    });
+    inNameGrad.addEventListener('input', () => {
+      pName.style.backgroundImage = inNameGrad.value;
+    });
+    inBgGrad.addEventListener('input', () => {
+      pBg.style.background = inBgGrad.value;
+    });
+
+    inAvatarFile.addEventListener('change', () => {
+      const f = inAvatarFile.files && inAvatarFile.files[0];
+      if (f) pAvatar.src = URL.createObjectURL(f);
+    });
+    inBannerFile.addEventListener('change', () => {
+      const f = inBannerFile.files && inBannerFile.files[0];
+      if (f) pBanner.style.backgroundImage = `url('${URL.createObjectURL(f)}')`;
+    });
+
+    document.querySelectorAll('.name-grad-preset').forEach((b) => {
+      b.addEventListener('click', () => {
+        const g = b.getAttribute('data-grad');
+        inNameGrad.value = g;
+        pName.style.backgroundImage = g;
+      });
+    });
+
+    document.querySelectorAll('.bg-grad-preset').forEach((b) => {
+      b.addEventListener('click', () => {
+        const g = b.getAttribute('data-grad');
+        inBgGrad.value = g;
+        pBg.style.background = g;
+      });
+    });
+
+    document.getElementById('apply-name-colors').addEventListener('click', () => {
+      const c1 = document.getElementById('name-c1').value;
+      const c2 = document.getElementById('name-c2').value;
+      const grad = `linear-gradient(90deg, ${c1}, ${c2})`;
+      inNameGrad.value = grad;
+      pName.style.backgroundImage = grad;
+    });
+
+    document.getElementById('apply-bg-colors').addEventListener('click', () => {
+      const c1 = document.getElementById('bg-c1').value;
+      const c2 = document.getElementById('bg-c2').value;
+      const grad = `linear-gradient(135deg, ${c1} 0%, ${c2} 100%)`;
+      inBgGrad.value = grad;
+      pBg.style.background = grad;
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const saveBtn = document.getElementById('save-profile-btn');
+      saveBtn.disabled = true;
+      try {
+        const fd = new FormData(form);
+        const res = await fetch('/api/profile', { method: 'PATCH', body: fd });
+        const data = await res.json();
+        if (!res.ok) {
+          window.showToast(data.error || 'Error al guardar perfil.', true);
+          return;
+        }
+        window.showToast('Perfil actualizado.');
+        setTimeout(() => window.location.reload(), 600);
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+  })();
+</script>

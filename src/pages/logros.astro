@@ -1,0 +1,15 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Logros — SaboteadoresOG">
+  <section class="panel">
+    <h1 style="margin-top:0">Logros</h1>
+    <p style="color:var(--text-muted)">Colecciona rarezas, variantes y amistades para desbloquear insignias.</p>
+    <div id="achievements-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:.8rem">Cargando logros…</div>
+  </section>
+  <script is:inline>
+    fetch('/api/achievements').then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error); return d; })
+      .then(({achievements}) => { document.getElementById('achievements-grid').innerHTML = achievements.map((a) => `<article class="panel" style="${a.unlocked?'border-color:#fbbf24':''}"><strong>${a.unlocked?'🏆':'🔒'} ${a.name}</strong><p style="color:var(--text-muted);margin-bottom:0">${a.description}</p></article>`).join(''); })
+      .catch((e) => { document.getElementById('achievements-grid').textContent = e.message; });
+  </script>
+</Layout>

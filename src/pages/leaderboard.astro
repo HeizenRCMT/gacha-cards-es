@@ -1,0 +1,180 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Leaderboard — SaboteadoresOG (Official Gacha)">
+  <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem;">
+    <div>
+      <h1 style="margin: 0; font-size: 1.65rem;">Leaderboard</h1>
+      <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.9rem;">
+        Clasificación oficial de jugadores, clanes y cartas más valiosas de SaboteadoresOG.
+      </p>
+    </div>
+
+    <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+      <button type="button" class="glow-btn glow-btn-primary lb-tab" data-tab="value">Por Valor</button>
+      <button type="button" class="glow-btn lb-tab" data-tab="cards">Por Cartas</button>
+      <button type="button" class="glow-btn lb-tab" data-tab="clans">Clanes</button>
+      <button type="button" class="glow-btn lb-tab" data-tab="pulls">Top Cartas</button>
+    </div>
+  </div>
+
+  <div id="lb-content"></div>
+</Layout>
+
+<script is:inline>
+  (function () {
+    let data = null;
+    let currentTab = 'value';
+    const root = document.getElementById('lb-content');
+
+    document.querySelectorAll('.lb-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentTab = btn.getAttribute('data-tab') || 'value';
+        document.querySelectorAll('.lb-tab').forEach((b) => {
+          b.classList.toggle('glow-btn-primary', b.getAttribute('data-tab') === currentTab);
+        });
+        render();
+      });
+    });
+
+    function rankMedal(idx) {
+      if (idx === 0) return '<span class="badge" style="color:#fbbf24; border-color:rgba(251,191,36,0.5);">#1</span>';
+      if (idx === 1) return '<span class="badge" style="color:#e5e7eb; border-color:rgba(229,231,235,0.4);">#2</span>';
+      if (idx === 2) return '<span class="badge" style="color:#d97706; border-color:rgba(217,119,6,0.4);">#3</span>';
+      return `<span class="badge">#${idx + 1}</span>`;
+    }
+
+    function renderPlayersTable(list) {
+      if (!list.length) return '<div class="panel" style="color:var(--text-dim);">Aún no hay jugadores registrados.</div>';
+      return `
+        <div class="panel" style="overflow-x:auto;">
+          <table style="width:100%; border-collapse:collapse; font-size:0.88rem;">
+            <thead>
+              <tr style="border-bottom:1px solid var(--border); text-align:left; color:var(--text-muted);">
+                <th style="padding:0.65rem;">Puesto</th>
+                <th style="padding:0.65rem;">Jugador</th>
+                <th style="padding:0.65rem;">Valor total</th>
+                <th style="padding:0.65rem;">Cartas (Únicas)</th>
+                <th style="padding:0.65rem;">Holo / Apex</th>
+                <th style="padding:0.65rem;"></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list
+                .map(
+                  (p, i) => `
+                  <tr style="border-bottom:1px solid var(--border);">
+                    <td style="padding:0.65rem;">${rankMedal(i)}</td>
+                    <td style="padding:0.65rem;">
+                      <div style="display:flex; align-items:center; gap:0.55rem;">
+                        ${
+                          p.avatarUrl
+                            ? `<img src="${p.avatarUrl}" style="width:30px; height:30px; border-radius:50%; object-fit:cover;" />`
+                            : `<span style="width:30px; height:30px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:#262930; font-size:0.75rem; font-weight:700;">${p.username[0].toUpperCase()}</span>`
+                        }
+                        <span class="gradient-text" style="background-image:${p.nameGradient}; font-weight:700;">
+                          ${p.clanTag ? `[${p.clanTag}] ` : ''}${p.username}
+                        </span>
+                      </div>
+                    </td>
+                    <td style="padding:0.65rem;"><strong>${p.totalValue}</strong></td>
+                    <td style="padding:0.65rem;">${p.cardCount} (${p.uniqueCount})</td>
+                    <td style="padding:0.65rem;">✦ ${p.holoCount} · Apex ${p.apexCount}</td>
+                    <td style="padding:0.65rem; text-align:right;">
+                      <a href="/coleccion?userId=${p.id}" class="glow-btn glow-btn-sm">Ver colección</a>
+                    </td>
+                  </tr>
+                `
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function render() {
+      if (!data) return;
+      if (currentTab === 'value') {
+        root.innerHTML = renderPlayersTable(data.topPlayersByValue || []);
+      } else if (currentTab === 'cards') {
+        root.innerHTML = renderPlayersTable(data.topPlayersByCards || []);
+      } else if (currentTab === 'clans') {
+        const clans = data.topClans || [];
+        if (!clans.length) {
+          root.innerHTML = '<div class="panel" style="color:var(--text-dim);">Aún no hay clanes creados.</div>';
+          return;
+        }
+        root.innerHTML = `
+          <div class="panel" style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:0.88rem;">
+              <thead>
+                <tr style="border-bottom:1px solid var(--border); text-align:left; color:var(--text-muted);">
+                  <th style="padding:0.65rem;">Puesto</th>
+                  <th style="padding:0.65rem;">Clan</th>
+                  <th style="padding:0.65rem;">Miembros</th>
+                  <th style="padding:0.65rem;">Cartas</th>
+                  <th style="padding:0.65rem;">Valor combinado</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${clans
+                  .map(
+                    (c, i) => `
+                    <tr style="border-bottom:1px solid var(--border);">
+                      <td style="padding:0.65rem;">${rankMedal(i)}</td>
+                      <td style="padding:0.65rem;"><strong style="color:${c.accentColor};">[${c.tag}]</strong> ${c.name}</td>
+                      <td style="padding:0.65rem;">${c.memberCount}</td>
+                      <td style="padding:0.65rem;">${c.totalCards}</td>
+                      <td style="padding:0.65rem;"><strong>${c.totalValue}</strong></td>
+                    </tr>
+                  `
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } else if (currentTab === 'pulls') {
+        const cards = data.topCards || [];
+        if (!cards.length) {
+          root.innerHTML = '<div class="panel" style="color:var(--text-dim);">Aún no hay cartas obtenidas en circulación.</div>';
+          return;
+        }
+        root.innerHTML = `
+          <div class="grid-cards">
+            ${cards
+              .map(
+                (c, i) => `
+                <div class="card-shell" data-class="${c.cardClass}" data-holo="${c.isHolographic ? 'true' : 'false'}">
+                  <div class="card-art-wrap"><img src="${c.imageUrl}" alt="${c.name}" loading="lazy" /></div>
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong style="font-size:0.88rem;">#${i + 1} ${c.name}</strong>
+                  </div>
+                  <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                    <span class="badge">${c.cardClass}</span>
+                    ${(c.categories || [c.category]).map((category) => `<span class="badge">${category}</span>`).join('')}
+                  </div>
+                  <div style="font-size:0.78rem; color:var(--text-muted); border-top:1px solid var(--border); padding-top:0.45rem;">
+                    <div>Valor: <strong style="color:var(--text);">${c.value}</strong></div>
+                    <div>Dueño: <a href="/coleccion?userId=${c.ownerId}" style="color:var(--text); text-decoration:underline;">${c.ownerClanTag ? `[${c.ownerClanTag}] ` : ''}${c.ownerName}</a></div>
+                  </div>
+                </div>
+              `
+              )
+              .join('')}
+          </div>
+        `;
+      }
+    }
+
+    async function load() {
+      const res = await fetch('/api/leaderboard');
+      data = await res.json();
+      render();
+    }
+
+    load();
+  })();
+</script>

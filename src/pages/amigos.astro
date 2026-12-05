@@ -1,0 +1,232 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { getCurrentUser } from '../lib/auth';
+
+const currentUser = await getCurrentUser(Astro.cookies);
+---
+
+<Layout title="Amigos — SaboteadoresOG (Official Gacha)">
+  {
+    !currentUser ? (
+      <div class="panel" style="text-align: center; padding: 3rem;">
+        <h1 style="margin: 0 0 0.5rem 0;">Sistema de Amigos</h1>
+        <p style="margin: 0 0 1.25rem 0; color: var(--text-muted);">
+          Inicia sesión con tu cuenta para añadir amigos, aceptar solicitudes y ver sus colecciones.
+        </p>
+        <button type="button" id="friends-login-btn" class="glow-btn glow-btn-primary">
+          Iniciar sesión
+        </button>
+      </div>
+    ) : (
+      <>
+        <div style="margin-bottom: 1.25rem;">
+          <h1 style="margin: 0; font-size: 1.6rem;">Amigos</h1>
+          <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.9rem;">
+            Conecta con otros jugadores de SaboteadoresOG para revisar sus cartas e intercambiar.
+          </p>
+        </div>
+
+        <div class="grid-2" style="margin-bottom: 1.5rem; align-items: start;">
+          <section class="panel">
+            <h2 style="margin: 0 0 0.85rem 0; font-size: 1.1rem;">Solicitudes recibidas</h2>
+            <div id="incoming-list" style="display: flex; flex-direction: column; gap: 0.65rem;"></div>
+          </section>
+
+          <section class="panel">
+            <h2 style="margin: 0 0 0.85rem 0; font-size: 1.1rem;">Solicitudes enviadas</h2>
+            <div id="outgoing-list" style="display: flex; flex-direction: column; gap: 0.65rem;"></div>
+          </section>
+        </div>
+
+        <section class="panel" style="margin-bottom: 1.5rem;">
+          <h2 style="margin: 0 0 0.85rem 0; font-size: 1.15rem;">Tus amigos</h2>
+          <div id="friends-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.85rem;"></div>
+        </section>
+
+        <section class="panel">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.9rem;">
+            <h2 style="margin: 0; font-size: 1.15rem;">Añadir amigos</h2>
+            <input id="search-players" class="input" style="max-width: 260px;" placeholder="Buscar jugador..." />
+          </div>
+          <div id="suggestions-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0.85rem;"></div>
+        </section>
+      </>
+    )
+  }
+</Layout>
+
+<script is:inline>
+  (function () {
+    const loginBtn = document.getElementById('friends-login-btn');
+    if (loginBtn) {
+      loginBtn.addEventListener('click', () => window.openAuthModal && window.openAuthModal());
+      return;
+    }
+
+    const incomingEl = document.getElementById('incoming-list');
+    const outgoingEl = document.getElementById('outgoing-list');
+    const friendsEl = document.getElementById('friends-grid');
+    const suggestionsEl = document.getElementById('suggestions-grid');
+    const searchInput = document.getElementById('search-players');
+
+    if (!friendsEl) return;
+
+    let allSuggestions = [];
+
+    async function friendAction(payload) {
+      const res = await fetch('/api/friends', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        window.showToast(data.error || 'Error al procesar solicitud.', true);
+        return;
+      }
+      window.showToast('Actualizado.');
+      loadFriends();
+    }
+
+    function avatarTag(u) {
+      return u.avatarUrl
+        ? `<img src="${u.avatarUrl}" style="width:38px; height:38px; border-radius:50%; object-fit:cover; background:#262930;" />`
+        : `<span style="width:38px; height:38px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:#262930; font-weight:700;">${(u.username || 'U')[0].toUpperCase()}</span>`;
+    }
+
+    function renderSuggestions() {
+      const q = (searchInput.value || '').trim().toLowerCase();
+      const filtered = allSuggestions.filter((u) => !q || u.username.toLowerCase().includes(q));
+      suggestionsEl.innerHTML = '';
+      if (!filtered.length) {
+        suggestionsEl.innerHTML = '<p style="color:var(--text-dim); font-size:0.85rem; margin:0;">No hay más jugadores para añadir.</p>';
+        return;
+      }
+
+      filtered.forEach((u) => {
+        const card = document.createElement('div');
+        card.className = 'panel-soft';
+        card.innerHTML = `
+          <div style="display:flex; align-items:center; gap:0.65rem; margin-bottom:0.65rem;">
+            ${avatarTag(u)}
+            <div>
+              <div class="gradient-text" style="background-image:${u.nameGradient}; font-weight:700;">
+                ${u.clanTag ? `[${u.clanTag}] ` : ''}${u.username}
+              </div>
+              <div style="font-size:0.75rem; color:var(--text-dim);">${u.cardCount} cartas · ${u.totalValue} valor</div>
+            </div>
+          </div>
+          <button type="button" class="glow-btn glow-btn-primary glow-btn-sm add-friend-btn" style="width:100%;">
+            Enviar solicitud
+          </button>
+        `;
+        card.querySelector('.add-friend-btn').addEventListener('click', () =>
+          friendAction({ action: 'request', targetUserId: u.id })
+        );
+        suggestionsEl.appendChild(card);
+      });
+    }
+
+    async function loadFriends() {
+      const res = await fetch('/api/friends');
+      const data = await res.json();
+
+      incomingEl.innerHTML = '';
+      if (!data.incoming?.length) {
+        incomingEl.innerHTML = '<p style="color:var(--text-dim); font-size:0.85rem; margin:0;">No tienes solicitudes pendientes.</p>';
+      } else {
+        data.incoming.forEach((item) => {
+          const u = item.user;
+          const row = document.createElement('div');
+          row.className = 'panel-soft';
+          row.style.display = 'flex';
+          row.style.justifyContent = 'space-between';
+          row.style.alignItems = 'center';
+          row.style.gap = '0.5rem';
+          row.innerHTML = `
+            <div style="display:flex; align-items:center; gap:0.6rem;">
+              ${avatarTag(u)}
+              <div>
+                <strong>${u.clanTag ? `[${u.clanTag}] ` : ''}${u.username}</strong>
+                <div style="font-size:0.74rem; color:var(--text-dim);">${u.cardCount} cartas</div>
+              </div>
+            </div>
+            <div style="display:flex; gap:0.4rem;">
+              <button type="button" class="glow-btn glow-btn-primary glow-btn-sm accept-f">Aceptar</button>
+              <button type="button" class="glow-btn glow-btn-danger glow-btn-sm reject-f">Rechazar</button>
+            </div>
+          `;
+          row.querySelector('.accept-f').addEventListener('click', () =>
+            friendAction({ action: 'accept', friendshipId: item.friendshipId })
+          );
+          row.querySelector('.reject-f').addEventListener('click', () =>
+            friendAction({ action: 'reject', friendshipId: item.friendshipId })
+          );
+          incomingEl.appendChild(row);
+        });
+      }
+
+      outgoingEl.innerHTML = '';
+      if (!data.outgoing?.length) {
+        outgoingEl.innerHTML = '<p style="color:var(--text-dim); font-size:0.85rem; margin:0;">No has enviado solicitudes pendientes.</p>';
+      } else {
+        data.outgoing.forEach((item) => {
+          const u = item.user;
+          const row = document.createElement('div');
+          row.className = 'panel-soft';
+          row.style.display = 'flex';
+          row.style.justifyContent = 'space-between';
+          row.style.alignItems = 'center';
+          row.innerHTML = `
+            <div style="display:flex; align-items:center; gap:0.6rem;">
+              ${avatarTag(u)}
+              <strong>${u.username}</strong>
+            </div>
+            <button type="button" class="glow-btn glow-btn-sm cancel-f">Cancelar</button>
+          `;
+          row.querySelector('.cancel-f').addEventListener('click', () =>
+            friendAction({ action: 'cancel', friendshipId: item.friendshipId })
+          );
+          outgoingEl.appendChild(row);
+        });
+      }
+
+      friendsEl.innerHTML = '';
+      if (!data.friends?.length) {
+        friendsEl.innerHTML = '<p style="color:var(--text-dim); font-size:0.85rem; margin:0;">Aún no tienes amigos agregados.</p>';
+      } else {
+        data.friends.forEach((item) => {
+          const u = item.user;
+          const card = document.createElement('article');
+          card.className = 'panel-soft';
+          card.innerHTML = `
+            <div style="display:flex; align-items:center; gap:0.65rem; margin-bottom:0.75rem;">
+              ${avatarTag(u)}
+              <div>
+                <div class="gradient-text" style="background-image:${u.nameGradient}; font-weight:700;">
+                  ${u.clanTag ? `[${u.clanTag}] ` : ''}${u.username}
+                </div>
+                <div style="font-size:0.76rem; color:var(--text-dim);">${u.cardCount} cartas · ${u.totalValue} valor</div>
+              </div>
+            </div>
+            <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+              <a href="/coleccion?userId=${u.id}" class="glow-btn glow-btn-sm" style="flex:1;">Cartas</a>
+              <a href="/intercambios?partner=${u.id}" class="glow-btn glow-btn-primary glow-btn-sm" style="flex:1;">Intercambiar</a>
+              <button type="button" class="glow-btn glow-btn-danger glow-btn-sm remove-f">✕</button>
+            </div>
+          `;
+          card.querySelector('.remove-f').addEventListener('click', () =>
+            friendAction({ action: 'remove', friendshipId: item.friendshipId })
+          );
+          friendsEl.appendChild(card);
+        });
+      }
+
+      allSuggestions = data.suggestions || [];
+      renderSuggestions();
+    }
+
+    searchInput.addEventListener('input', renderSuggestions);
+    loadFriends();
+  })();
+</script>

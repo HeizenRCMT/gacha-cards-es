@@ -1,0 +1,209 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { CARD_CATEGORIES, CARD_CLASSES } from '../lib/constants';
+---
+
+<Layout title="Índice de Cartas — SaboteadoresOG (Official Gacha)">
+  <div style="margin-bottom: 1.25rem;">
+    <h1 style="margin: 0; font-size: 1.65rem;">Índice de Cartas</h1>
+    <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.9rem;">
+      Enciclopedia completa de todas las cartas creadas y registro de quién las posee actualmente.
+    </p>
+  </div>
+
+  <div class="panel" style="margin-bottom: 1.25rem;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.75rem;">
+      <div>
+        <label class="label" for="idx-search">Buscar carta</label>
+        <input id="idx-search" class="input" placeholder="Nombre..." />
+      </div>
+      <div>
+        <label class="label" for="idx-cat">Categoría</label>
+        <select id="idx-cat" class="select">
+          <option value="">Todas</option>
+          {CARD_CATEGORIES.map((c) => <option value={c}>{c}</option>)}
+        </select>
+      </div>
+      <div>
+        <label class="label" for="idx-class">Clase</label>
+        <select id="idx-class" class="select">
+          <option value="">Todas</option>
+          {CARD_CLASSES.map((c) => <option value={c}>{c}</option>)}
+        </select>
+      </div>
+      <div>
+        <label class="label" for="idx-own">Estado</label>
+        <select id="idx-own" class="select">
+          <option value="">Todas</option>
+          <option value="mine">Las que tengo</option>
+          <option value="missing">Las que me faltan</option>
+          <option value="circulating">Con al menos 1 dueño</option>
+        </select>
+      </div>
+      <div>
+        <label class="label" for="idx-variant">Mostrar</label>
+        <select id="idx-variant" class="select">
+          <option value="">Todas las versiones</option>
+          <option value="duplicates">Solo duplicados</option>
+          <option value="holo">Solo Holográficas</option>
+          <option value="inverted">Solo Invertidas</option>
+          <option value="abnormal">Solo Anormales que tienes</option>
+        </select>
+      </div>
+      <div>
+        <label class="label" for="idx-sort">Ordenar por</label>
+        <select id="idx-sort" class="select">
+          <option value="rare">Rareza</option>
+          <option value="value">Valor de carta</option>
+          <option value="duplicates">Cantidad de duplicados</option>
+        </select>
+      </div>
+    </div>
+    <div id="idx-stats" style="margin-top: 0.85rem; padding-top: 0.75rem; border-top: 1px solid var(--border); font-size: 0.84rem; color: var(--text-muted);">
+      Cargando índice...
+    </div>
+  </div>
+
+  <div id="idx-grid" class="index-grid"></div>
+  <div id="owners-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="owners-modal-title">
+    <div class="modal-box" style="max-width:520px;max-height:80vh;overflow:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:.75rem;">
+        <h2 id="owners-modal-title" style="margin:0;font-size:1.15rem;">Propietarios</h2>
+        <button type="button" id="close-owners-modal" class="glow-btn glow-btn-sm" aria-label="Cerrar">✕</button>
+      </div>
+      <div id="owners-modal-list" style="display:flex;flex-direction:column;gap:.45rem;"></div>
+    </div>
+  </div>
+</Layout>
+
+<style>
+  .index-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 1rem;
+  }
+</style>
+
+<script is:inline>
+  (function () {
+    let cards = [];
+    const grid = document.getElementById('idx-grid');
+    const statsEl = document.getElementById('idx-stats');
+
+    function render() {
+      const q = document.getElementById('idx-search').value.trim().toLowerCase();
+      const cat = document.getElementById('idx-cat').value;
+      const cls = document.getElementById('idx-class').value;
+      const own = document.getElementById('idx-own').value;
+      const variant = document.getElementById('idx-variant').value;
+      const sort = document.getElementById('idx-sort').value;
+
+      const filtered = cards.filter((c) => {
+        if (q && !c.name.toLowerCase().includes(q)) return false;
+        if (cat && !(c.categories || [c.category]).includes(cat)) return false;
+        if (cls && c.cardClass !== cls) return false;
+        if (own === 'mine' && c.myCount === 0) return false;
+        if (own === 'missing' && c.myCount > 0) return false;
+        if (own === 'circulating' && c.totalOwned === 0) return false;
+        if (variant === 'duplicates' && c.myCount < 2) return false;
+        if (variant === 'holo' && !c.canBeHolographic) return false;
+        if (variant === 'inverted' && !c.canBeInverted) return false;
+        if (variant === 'abnormal' && c.myAbnormalCount === 0) return false;
+        return true;
+      });
+      filtered.sort((a, b) => sort === 'value'
+        ? b.baseValue - a.baseValue || b.rarenessScore - a.rarenessScore
+        : sort === 'duplicates'
+          ? b.myCount - a.myCount || b.rarenessScore - a.rarenessScore
+          : b.rarenessScore - a.rarenessScore || a.name.localeCompare(b.name));
+
+      const ownedUnique = cards.filter((c) => c.myCount > 0).length;
+      statsEl.innerHTML = `
+        Mostrando <strong style="color:var(--text);">${filtered.length}</strong> de ${cards.length} cartas ·
+        Completadas en tu cuenta: <strong style="color:var(--text);">${ownedUnique}/${cards.length}</strong>
+      `;
+
+      grid.innerHTML = '';
+      if (!filtered.length) {
+        grid.innerHTML = `
+          <div class="panel" style="grid-column:1 / -1; text-align:center; padding:2.5rem; color:var(--text-dim);">
+            No hay cartas registradas que coincidan con este filtro.
+          </div>
+        `;
+        return;
+      }
+
+      filtered.forEach((c) => {
+        const el = document.createElement('article');
+        el.className = 'card-shell';
+        el.setAttribute('data-class', c.cardClass);
+        const previewVariant = variant === 'holo' ? 'holo' : variant === 'inverted' ? 'inverted' : variant === 'abnormal' ? 'abnormal' : 'normal';
+        if (previewVariant === 'holo') el.setAttribute('data-holo', 'true');
+        if (previewVariant === 'inverted') el.style.filter = 'invert(1)';
+        el.style.padding = '0.9rem';
+
+        el.innerHTML = `
+          <div style="display:flex; gap:0.85rem; align-items:flex-start;">
+            <div class="card-art-wrap" style="width:92px; flex-shrink:0;">
+              <img src="${c.imageUrl}" alt="${c.name}" loading="lazy" style="${previewVariant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" />
+            </div>
+            <div style="flex:1; min-width:0;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.35rem;">
+                <strong style="font-size:0.98rem;">${c.name}</strong>
+                ${c.myCount > 0 ? `<span class="badge" style="color:#4ade80;">Tienes x${c.myCount}</span>` : '<span class="badge">Falta</span>'}
+              </div>
+              <div style="display:flex; gap:0.3rem; flex-wrap:wrap; margin:0.35rem 0;">
+                <span class="badge">${c.cardClass}</span>
+                ${(c.categories || [c.category]).map((category) => `<span class="badge">${category}</span>`).join('')}
+              </div>
+              <div style="font-size:0.76rem; color:var(--text-muted);">
+                ${previewVariant === 'holo' ? 'Valor Holo' : 'Valor'}: <strong>${previewVariant === 'holo' ? c.holoValue : c.baseValue}</strong> · Copias: <strong>${c.totalOwned}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div style="border-top:1px solid var(--border); padding-top:0.65rem; margin-top:0.65rem;">
+            <p style="margin:0 0 .55rem;font-size:.78rem;color:var(--text-dim);">${c.description || 'Sin descripción.'}</p>
+            <button type="button" class="glow-btn glow-btn-sm owners-open-btn" data-card-id="${c.id}">Quién las tiene · ${c.owners.length} propietarios</button>
+          </div>
+        `;
+        grid.appendChild(el);
+      });
+    }
+
+    async function load() {
+      const res = await fetch('/api/index-cards');
+      const data = await res.json();
+      cards = data.cards || [];
+      render();
+    }
+
+    const ownersModal = document.getElementById('owners-modal');
+    const ownersModalList = document.getElementById('owners-modal-list');
+    document.getElementById('close-owners-modal').addEventListener('click', () => ownersModal.classList.remove('open'));
+    ownersModal.addEventListener('click', (event) => { if (event.target === ownersModal) ownersModal.classList.remove('open'); });
+    grid.addEventListener('click', (event) => {
+      const button = event.target.closest('.owners-open-btn');
+      if (!button) return;
+      const card = cards.find((item) => item.id === button.dataset.cardId);
+      if (!card) return;
+      document.getElementById('owners-modal-title').textContent = `Quién tiene ${card.name}`;
+      ownersModalList.innerHTML = card.owners.length ? card.owners.map((owner) => `
+        <a href="/coleccion?userId=${owner.userId}" class="panel-soft" style="display:flex;justify-content:space-between;align-items:center;padding:.5rem .65rem;font-size:.82rem;">
+          <span style="display:flex;align-items:center;gap:.45rem;">${owner.avatarUrl ? `<img src="${owner.avatarUrl}" alt="" style="width:24px;height:24px;border-radius:50%;object-fit:cover;" />` : ''}<span>${owner.clanTag ? `[${owner.clanTag}] ` : ''}${owner.username}</span></span>
+          <span style="color:var(--text-muted);">×${owner.totalCopies}${owner.holoCopies ? ` · ✦${owner.holoCopies}` : ''}${owner.invertedCopies ? ` · ↔${owner.invertedCopies}` : ''}${owner.abnormalCopies ? ` · ⚠${owner.abnormalCopies}` : ''}</span>
+        </a>`).join('') : '<p style="color:var(--text-dim);margin:0">Nadie la tiene todavía.</p>';
+      ownersModal.classList.add('open');
+    });
+
+    ['idx-search', 'idx-cat', 'idx-class', 'idx-own', 'idx-variant', 'idx-sort'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('input', render);
+        el.addEventListener('change', render);
+      }
+    });
+
+    load();
+  })();
+</script>

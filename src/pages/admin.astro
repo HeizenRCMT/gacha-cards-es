@@ -1,0 +1,532 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { getCurrentUser } from '../lib/auth';
+import { CARD_CATEGORIES, CARD_CLASSES } from '../lib/constants';
+
+const currentUser = await getCurrentUser(Astro.cookies);
+const isAdmin = currentUser?.role === 'admin';
+---
+
+<Layout title="Administración — SaboteadoresOG (Official Gacha)">
+  {
+    !isAdmin ? (
+      <div class="panel" style="text-align: center; padding: 3rem;">
+        <span class="badge" style="margin-bottom: 0.6rem;">ACCESO DENEGADO</span>
+        <h1 style="margin: 0 0 0.5rem 0;">Panel solo para administradores</h1>
+        <p style="margin: 0; color: var(--text-muted);">
+          Inicia sesión con un correo incluido en <code>ADMIN_EMAILS</code> (Gmail u Outlook) para administrar cartas, sobres y usuarios.
+        </p>
+      </div>
+    ) : (
+      <>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem;">
+          <div>
+            <h1 style="margin: 0; font-size: 1.65rem;">Panel de Administración</h1>
+            <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.9rem;">
+              Gestiona cartas con imágenes, sobres por categoría y consulta los correos Gmail/Outlook de los jugadores.
+            </p>
+          </div>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button type="button" class="glow-btn glow-btn-primary admin-tab" data-tab="cards">Cartas</button>
+            <button type="button" class="glow-btn admin-tab" data-tab="packs">Sobres</button>
+            <button type="button" class="glow-btn admin-tab" data-tab="users">Usuarios y Correos</button>
+          </div>
+        </div>
+
+        <!-- Tab 1: Cards -->
+        <section id="tab-cards">
+          <div class="panel" style="margin-bottom: 1.25rem;">
+            <h2 id="card-form-title" style="margin: 0 0 1rem 0; font-size: 1.15rem;">Añadir nueva carta</h2>
+            <form id="create-card-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem;">
+              <div>
+                <label class="label" for="card-name">Nombre de la carta</label>
+                <input id="card-name" name="name" class="input" placeholder="Ej. Dragón Gris" required />
+              </div>
+
+              <div id="card-categories">
+                <span class="label">Categorías (puedes elegir varias)</span>
+                <select id="card-categories-select" name="categories" class="select" multiple size="4">
+                  {CARD_CATEGORIES.map((c, i) => <option value={c} selected={i === 0}>{c}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label class="label" for="card-type">Tipo de carta</label>
+                <select id="card-type" name="cardType" class="select">
+                  <option value="normal">Normal</option>
+                  <option value="abnormal">Anormal</option>
+                </select>
+              </div>
+              <div id="parent-card-field" style="display:none;">
+                <label class="label" for="parent-card-id">Carta normal relacionada</label>
+                <select id="parent-card-id" name="parentCardId" class="select"></select>
+              </div>
+              <div>
+                <label class="label" for="card-class">Clase (rareza y brillo)</label>
+                <select id="card-class" name="cardClass" class="select" required>
+                  {CARD_CLASSES.map((c) => <option value={c}>{c}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label class="label" for="card-val">Valor base (opcional)</label>
+                <input id="card-val" name="baseValue" type="number" min="1" class="input" placeholder="Automático según clase" />
+              </div>
+
+              <div>
+                <label class="label" for="card-img-url">URL de imagen</label>
+                <input id="card-img-url" name="imageUrl" class="input" placeholder="https://..." />
+              </div>
+
+              <div>
+                <label class="label" for="card-img-file">O subir archivo de imagen</label>
+                <input id="card-img-file" name="imageFile" type="file" accept="image/*" class="input" style="padding: 0.35rem;" />
+              </div>
+
+              <div style="grid-column: 1 / -1;">
+                <label class="label" for="card-desc">Descripción</label>
+                <input id="card-desc" name="description" class="input" placeholder="Descripción corta de la carta..." />
+              </div>
+
+              <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <input id="card-holo" name="canBeHolographic" type="checkbox" checked />
+                <label for="card-holo" style="font-size: 0.85rem; color: var(--text-muted);">
+                  Puede salir en versión Holográfica (x2.5 valor)
+                </label>
+              </div>
+              <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
+                <label><input id="card-inverted" name="canBeInverted" type="checkbox" checked /> Puede ser Invertida (0,9%)</label>
+                <label><input id="card-abnormal" name="canBeAbnormal" type="checkbox" checked /> Puede ser Anormal (0,1%)</label>
+              </div>
+
+              <div style="display: flex; justify-content: flex-end; align-items: center;">
+                <button type="submit" id="create-card-btn" class="glow-btn glow-btn-primary">
+                  Crear carta
+                </button>
+                <button type="button" id="cancel-edit-card-btn" class="glow-btn" style="display:none; margin-left:.4rem;">Cancelar edición</button>
+              </div>
+            </form>
+          </div>
+
+          <h2 style="margin: 0 0 0.9rem 0; font-size: 1.1rem;">Catálogo de cartas</h2>
+          <label class="label" for="admin-card-category-filter">Mostrar categoría</label>
+          <select id="admin-card-category-filter" class="select" style="max-width:260px;margin-bottom:.8rem;">
+            <option value="Persona">Persona</option>
+            <option value="">Todas las categorías</option>
+            {CARD_CATEGORIES.filter((c) => c !== 'Persona').map((c) => <option value={c}>{c}</option>)}
+          </select>
+          <div id="admin-cards-grid" class="grid-cards"></div>
+        </section>
+
+        <!-- Tab 2: Packs -->
+        <section id="tab-packs" style="display: none;">
+          <div class="panel" style="margin-bottom: 1.25rem;">
+            <h2 style="margin: 0 0 1rem 0; font-size: 1.15rem;">Crear sobre personalizado (5 cartas)</h2>
+            <form id="create-pack-form" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem;">
+              <div>
+                <label class="label" for="pack-name">Nombre del sobre</label>
+                <input id="pack-name" class="input" placeholder="Ej. Sobre Staff + Bots" required />
+              </div>
+              <div>
+                <span class="badge">Los sobres se abren con el inventario regenerable, sin monedas</span>
+              </div>
+              <div>
+                <label class="label" for="pack-holo">Probabilidad Holográfica (0 a 1)</label>
+                <input id="pack-holo" type="number" min="0" max="1" step="0.01" class="input" value="0.15" />
+              </div>
+              <div>
+                <label class="label" for="pack-color">Color de acento</label>
+                <input id="pack-color" type="color" class="input" value="#9ca3af" style="height: 38px; padding: 0.2rem;" />
+              </div>
+              <div style="grid-column: 1 / -1;">
+                <label class="label">Categorías incluidas</label>
+                <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+                  {CARD_CATEGORIES.map((c) => (
+                    <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem;">
+                      <input type="checkbox" class="pack-cat-check" value={c} checked />
+                      {c}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div style="grid-column: 1 / -1;">
+                <label class="label" for="pack-desc">Descripción</label>
+                <input id="pack-desc" class="input" placeholder="Descripción del sobre..." />
+              </div>
+              <div>
+                <button type="submit" class="glow-btn glow-btn-primary">Crear sobre</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="admin-packs-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem;"></div>
+        </section>
+
+        <!-- Tab 3: Users & Emails -->
+        <section id="tab-users" style="display: none;">
+          <div class="panel">
+            <h2 style="margin: 0 0 0.35rem 0; font-size: 1.15rem;">Directorio de Usuarios (solo administradores)</h2>
+            <p style="margin: 0 0 1rem 0; color: var(--text-muted); font-size: 0.85rem;">
+              Consulta el correo Gmail / Outlook de cada jugador para saber quién es quién.
+            </p>
+            <div style="overflow-x: auto;">
+              <table style="width: 100%; border-collapse: collapse; font-size: 0.86rem;">
+                <thead>
+                  <tr style="border-bottom: 1px solid var(--border); text-align: left; color: var(--text-muted);">
+                    <th style="padding: 0.65rem;">Usuario</th>
+                    <th style="padding: 0.65rem;">Correo (Gmail / Outlook)</th>
+                    <th style="padding: 0.65rem;">Proveedor</th>
+                    <th style="padding: 0.65rem;">Rol</th>
+                    <th style="padding: 0.65rem;">Cartas</th>
+                    <th style="padding: 0.65rem;">Sobres</th>
+                    <th style="padding: 0.65rem;">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-users-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </>
+    )
+  }
+</Layout>
+
+<style is:global>
+  .admin-owned-pick { min-width:0;display:flex;flex-direction:column;gap:.35rem;padding:.45rem;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);cursor:pointer;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease; }
+  .admin-owned-pick:hover { transform:translateY(-2px);border-color:var(--border-strong); }
+  .admin-owned-pick.selected { border-color:#a78bfa;box-shadow:0 0 0 2px #8b5cf655,0 0 18px #8b5cf633;background:#6d28d922; }
+  .admin-owned-pick img { width:100%;aspect-ratio:3/3.8;object-fit:cover;border-radius:8px; }
+</style>
+
+<script define:vars={{ isAdmin }}>
+  window.__ADMIN_CTX = { isAdmin };
+</script>
+
+<script is:inline>
+  (function () {
+    if (!window.__ADMIN_CTX || !window.__ADMIN_CTX.isAdmin) return;
+
+    const tabs = {
+      cards: document.getElementById('tab-cards'),
+      packs: document.getElementById('tab-packs'),
+      users: document.getElementById('tab-users'),
+    };
+
+    document.querySelectorAll('.admin-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-tab');
+        document.querySelectorAll('.admin-tab').forEach((b) => {
+          b.classList.toggle('glow-btn-primary', b.getAttribute('data-tab') === target);
+        });
+        Object.keys(tabs).forEach((k) => {
+          if (tabs[k]) tabs[k].style.display = k === target ? 'block' : 'none';
+        });
+      });
+    });
+
+    let cardCache = [];
+    const typeSelect = document.getElementById('card-type');
+    const parentField = document.getElementById('parent-card-field');
+    const parentSelect = document.getElementById('parent-card-id');
+    function syncCardTypeFields() {
+      const abnormal = typeSelect.value === 'abnormal';
+      parentField.style.display = abnormal ? 'block' : 'none';
+      parentSelect.required = abnormal;
+      const current = parentSelect.value;
+      parentSelect.innerHTML = '<option value="">Elige la carta normal</option>' + cardCache
+        .filter((card) => card.cardType !== 'abnormal' && card.id !== editingCardId)
+        .map((card) => `<option value="${card.id}">${card.name} · ${card.cardClass}</option>`).join('');
+      if (cardCache.some((card) => card.id === current)) parentSelect.value = current;
+    }
+    typeSelect.addEventListener('change', syncCardTypeFields);
+
+    async function loadCards() {
+      const res = await fetch('/api/admin/cards');
+      const data = await res.json();
+      const grid = document.getElementById('admin-cards-grid');
+      grid.innerHTML = '';
+
+      cardCache = data.cards || [];
+      syncCardTypeFields();
+      renderAdminCards();
+    }
+
+    function renderAdminCards() {
+      const grid = document.getElementById('admin-cards-grid');
+      grid.innerHTML = '';
+      const categoryFilter = document.getElementById('admin-card-category-filter').value;
+      const classOrder = ['Apex', 'Mítica', 'Legendario', 'Épico', 'Raro', 'Meh', 'Común'];
+      cardCache.slice().sort((a, b) => classOrder.indexOf(a.cardClass) - classOrder.indexOf(b.cardClass) || a.name.localeCompare(b.name))
+        .filter((c) => !categoryFilter || (c.categories || [c.category]).includes(categoryFilter)).forEach((c) => {
+        const el = document.createElement('div');
+        el.className = 'card-shell';
+        el.setAttribute('data-class', c.cardClass);
+        el.innerHTML = `
+          <div class="card-art-wrap"><img src="${c.imageUrl}" alt="${c.name}" loading="lazy" /></div>
+          <strong style="font-size:0.9rem;">${c.name}</strong>
+          <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+          <span class="badge">${c.cardClass}</span>
+            <span class="badge">${c.cardType === 'abnormal' ? `Anormal · ${c.parentCardName || 'Sin carta normal'}` : 'Normal'}</span>
+            ${(c.categories || [c.category]).map((category) => `<span class="badge">${category}</span>`).join('')}
+          </div>
+          <div style="font-size:0.78rem; color:var(--text-muted); display:flex; justify-content:space-between; align-items:center;">
+            <span>Val: ${c.baseValue} / ${c.holoValue}</span>
+            <div style="display:flex;gap:.35rem"><button type="button" class="glow-btn glow-btn-sm edit-card-btn">Editar</button><button type="button" class="glow-btn glow-btn-danger glow-btn-sm del-card-btn">Borrar</button></div>
+          </div>
+        `;
+        el.querySelector('.edit-card-btn').addEventListener('click', () => beginEditCard(c));
+        el.querySelector('.del-card-btn').addEventListener('click', async () => {
+          await fetch(`/api/admin/cards?id=${encodeURIComponent(c.id)}`, { method: 'DELETE' });
+          window.showToast('Carta eliminada.');
+          loadCards();
+        });
+        grid.appendChild(el);
+        });
+    }
+    document.getElementById('admin-card-category-filter').addEventListener('change', renderAdminCards);
+
+    let editingCardId = '';
+    const cardForm = document.getElementById('create-card-form');
+    const cancelEditButton = document.getElementById('cancel-edit-card-btn');
+    function beginEditCard(card) {
+      editingCardId = card.id;
+      document.getElementById('card-form-title').textContent = `Editar carta: ${card.name}`;
+      document.getElementById('create-card-btn').textContent = 'Guardar cambios';
+      cancelEditButton.style.display = 'inline-block';
+      document.getElementById('card-name').value = card.name;
+      typeSelect.value = card.cardType || 'normal';
+      syncCardTypeFields();
+      parentSelect.value = card.parentCardId || '';
+      const selectedCategories = card.categories || [card.category];
+      cardForm.querySelectorAll('select[name="categories"] option').forEach((option) => { option.selected = selectedCategories.includes(option.value); });
+      document.getElementById('card-class').value = card.cardClass;
+      document.getElementById('card-val').value = card.customBaseValue ?? '';
+      document.getElementById('card-img-url').value = card.imageUrl;
+      document.getElementById('card-img-file').value = '';
+      document.getElementById('card-desc').value = card.description || '';
+      document.getElementById('card-holo').checked = card.canBeHolographic;
+      document.getElementById('card-inverted').checked = card.canBeInverted;
+      document.getElementById('card-abnormal').checked = card.canBeAbnormal;
+      cardForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    function resetCardEditor() {
+      editingCardId = '';
+      cardForm.reset();
+      document.getElementById('card-holo').checked = true;
+      document.getElementById('card-inverted').checked = true;
+      document.getElementById('card-abnormal').checked = true;
+      typeSelect.value = 'normal';
+      syncCardTypeFields();
+      document.getElementById('card-form-title').textContent = 'Añadir nueva carta';
+      document.getElementById('create-card-btn').textContent = 'Crear carta';
+      cancelEditButton.style.display = 'none';
+    }
+    cancelEditButton.addEventListener('click', resetCardEditor);
+    cardForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const fd = new FormData(form);
+      const holoChecked = document.getElementById('card-holo').checked;
+      fd.set('canBeHolographic', holoChecked ? 'true' : 'false');
+      fd.set('canBeInverted', document.getElementById('card-inverted').checked ? 'true' : 'false');
+      fd.set('canBeAbnormal', document.getElementById('card-abnormal').checked ? 'true' : 'false');
+      fd.set('cardType', typeSelect.value);
+      fd.set('parentCardId', parentSelect.value);
+      if (editingCardId) fd.set('id', editingCardId);
+
+      const res = await fetch('/api/admin/cards', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        window.showToast(data.error || 'Error al crear carta.', true);
+        return;
+      }
+      window.showToast(editingCardId ? 'Carta actualizada.' : 'Carta añadida al catálogo.');
+      resetCardEditor();
+      loadCards();
+    });
+
+    async function loadPacks() {
+      const res = await fetch('/api/packs');
+      const data = await res.json();
+      const list = document.getElementById('admin-packs-list');
+      list.innerHTML = '';
+
+      (data.packs || []).forEach((p) => {
+        const el = document.createElement('div');
+        el.className = 'panel';
+        el.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>${p.name}</strong>
+          <span class="badge">Gratis · usa sobres disponibles</span>
+          </div>
+          <p style="font-size:0.82rem; color:var(--text-muted); margin:0.4rem 0 0.7rem 0;">${p.description}</p>
+          <div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-bottom:0.8rem;">
+            ${p.categories.map((c) => `<span class="badge">${c}</span>`).join('')}
+          </div>
+          <button type="button" class="glow-btn glow-btn-danger glow-btn-sm del-pack-btn">Eliminar sobre</button>
+        `;
+        el.querySelector('.del-pack-btn').addEventListener('click', async () => {
+          await fetch(`/api/admin/packs?id=${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+          window.showToast('Sobre eliminado.');
+          loadPacks();
+        });
+        list.appendChild(el);
+      });
+    }
+
+    document.getElementById('create-pack-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const categories = Array.from(document.querySelectorAll('.pack-cat-check:checked')).map(
+        (el) => el.value
+      );
+      const res = await fetch('/api/admin/packs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: document.getElementById('pack-name').value,
+          cost: 0,
+          holoChance: Number(document.getElementById('pack-holo').value),
+          accentColor: document.getElementById('pack-color').value,
+          description: document.getElementById('pack-desc').value,
+          categories,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        window.showToast(data.error || 'Error al crear sobre.', true);
+        return;
+      }
+      window.showToast('Sobre creado.');
+      e.target.reset();
+      loadPacks();
+    });
+
+    async function loadUsers() {
+      const res = await fetch('/api/admin/users');
+      const data = await res.json();
+      const tbody = document.getElementById('admin-users-tbody');
+      tbody.innerHTML = '';
+
+      const users = data.users || [];
+      users.forEach((u) => {
+        const tr = document.createElement('tr');
+        tr.style.borderBottom = '1px solid var(--border)';
+        tr.innerHTML = `
+          <td style="padding:0.65rem;"><input class="input user-name-input" value="${u.username}" style="min-width:120px;padding:.35rem;" /><button type="button" class="glow-btn glow-btn-sm save-user-name" style="margin-top:.3rem;">Guardar nombre</button></td>
+          <td style="padding:0.65rem; color:#e5e7eb;">${u.email || '—'}</td>
+          <td style="padding:0.65rem;"><span class="badge">${u.provider}</span></td>
+          <td style="padding:0.65rem;"><span class="badge">${u.role}</span></td>
+          <td class="user-card-count" style="padding:0.65rem;">${u.cardCount}</td>
+          <td style="padding:0.65rem;">${u.packCharges}/10</td>
+          <td style="padding:0.65rem; display:flex; gap:0.4rem; flex-wrap:wrap;">
+            <button type="button" class="glow-btn glow-btn-sm grant-coins-btn">+5 sobres</button>
+            <button type="button" class="glow-btn glow-btn-sm toggle-role-btn">${u.role === 'admin' ? 'Quitar admin' : 'Hacer admin'}</button>
+            <button type="button" class="glow-btn glow-btn-sm manage-user-cards">Gestionar cartas</button>
+          </td>
+        `;
+
+        tr.querySelector('.grant-coins-btn').addEventListener('click', async () => {
+          await fetch('/api/admin/users', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: u.id, addPacks: 5 }),
+          });
+          window.showToast(`Sobres añadidos a ${u.username}.`);
+          loadUsers();
+        });
+        tr.querySelector('.save-user-name').addEventListener('click', async () => {
+          const username = tr.querySelector('.user-name-input').value.trim();
+          const response = await fetch('/api/admin/users', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: u.id, username }) });
+          const result = await response.json();
+          if (!response.ok) return window.showToast(result.error || 'No se pudo cambiar el nombre.', true);
+          window.showToast('Nombre actualizado.');
+          loadUsers();
+        });
+        tr.querySelector('.manage-user-cards').addEventListener('click', async () => {
+          const existing = document.getElementById(`manage-cards-${u.id}`);
+          if (existing) { existing.remove(); return; }
+          const detail = document.createElement('tr');
+          detail.id = `manage-cards-${u.id}`;
+          detail.innerHTML = `<td colspan="7" style="padding:.75rem;"><div class="user-card-tools panel">Cargando inventario…</div></td>`;
+          tr.after(detail);
+          const tools = detail.querySelector('.user-card-tools');
+          const [inventoryResponse, cardsResponse] = await Promise.all([fetch(`/api/inventory?userId=${encodeURIComponent(u.id)}`), fetch('/api/admin/cards')]);
+          const inventory = await inventoryResponse.json();
+          const catalog = await cardsResponse.json();
+          const otherUsers = users.filter((other) => other.id !== u.id);
+          const ownedCards = inventory.items || [];
+          const selectedCards = new Set();
+          tools.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:.7rem;flex-wrap:wrap;"><strong>Inventario de ${u.username}</strong><span class="badge admin-selected-count">0 seleccionadas</span></div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.5rem;margin:.7rem 0;">
+              <select class="select add-user-card-select">${(catalog.cards || []).map((card) => `<option value="${card.id}">${card.name} · ${card.cardClass}</option>`).join('')}</select>
+              <select class="select add-user-card-variant"><option value="normal">Normal</option><option value="inverted">Invertida</option><option value="abnormal">Anormal</option></select>
+              <label style="display:flex;align-items:center;gap:.4rem;"><input type="checkbox" class="add-user-card-holo" /> Holográfica</label>
+              <button type="button" class="glow-btn glow-btn-primary add-user-card-btn">Añadir carta</button>
+            </div>
+            <div class="admin-inventory-actions" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.7rem 0;padding:.65rem;background:var(--surface-2);border-radius:10px;">
+              <select class="select admin-bulk-destination"><option value="">Trasladar a…</option>${otherUsers.map((other) => `<option value="${other.id}">${other.username}</option>`).join('')}</select>
+              <button type="button" class="glow-btn admin-bulk-transfer">Trasladar selección</button>
+              <select class="select admin-bulk-variant"><option value="">Mantener variante</option><option value="normal">Normal</option><option value="inverted">Invertida</option><option value="abnormal">Anormal</option></select>
+              <select class="select admin-bulk-holo"><option value="">Mantener Holo</option><option value="true">Hacer Holo</option><option value="false">Quitar Holo</option></select>
+              <button type="button" class="glow-btn admin-bulk-edit">Aplicar edición</button>
+              <button type="button" class="glow-btn glow-btn-danger admin-bulk-remove">Quitar selección</button>
+            </div>
+            <div class="admin-inventory-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:.6rem;">${ownedCards.map((item) => `<button type="button" class="mini-pick admin-owned-pick" data-user-card="${item.userCardId}" data-holo="${item.isHolographic ? 'true' : 'false'}" style="text-align:left;">${item.imageUrl ? `<img src="${item.imageUrl}" alt="${item.name}" />` : ''}<strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${item.name}</strong><span style="font-size:.7rem;color:var(--text-muted);">${item.cardClass} · ${item.isHolographic ? '✦ Holo' : item.variant}</span></button>`).join('') || '<span style="color:var(--text-muted)">No tiene cartas.</span>'}</div>`;
+          const selectedCount = tools.querySelector('.admin-selected-count');
+          tools.querySelectorAll('.admin-owned-pick').forEach((button) => button.addEventListener('click', () => {
+            const id = button.dataset.userCard;
+            if (selectedCards.has(id)) { selectedCards.delete(id); button.classList.remove('selected'); }
+            else { selectedCards.add(id); button.classList.add('selected'); }
+            selectedCount.textContent = `${selectedCards.size} seleccionadas`;
+          }));
+          tools.querySelector('.add-user-card-btn').addEventListener('click', async () => {
+            const response = await fetch('/api/admin/users', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: u.id, action: 'addCard', cardId: tools.querySelector('.add-user-card-select').value, variant: tools.querySelector('.add-user-card-variant').value, isHolographic: tools.querySelector('.add-user-card-holo').checked }) });
+            if (!response.ok) return window.showToast('No se pudo añadir la carta.', true);
+            window.showToast('Carta añadida.');
+            tr.querySelector('.user-card-count').textContent = String(Number(tr.querySelector('.user-card-count').textContent) + 1);
+            detail.remove(); tr.querySelector('.manage-user-cards').click();
+          });
+          const sendBulkAction = async (action, extra = {}) => {
+            if (!selectedCards.size) return window.showToast('Selecciona al menos una carta.', true);
+            const response = await fetch('/api/admin/users', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: u.id, action, userCardIds: [...selectedCards], ...extra }) });
+            const result = await response.json();
+            if (!response.ok) return window.showToast(result.error || 'No se pudo aplicar la acción.', true);
+            if (action === 'removeCards' || action === 'transferCards') tr.querySelector('.user-card-count').textContent = String(Math.max(0, Number(tr.querySelector('.user-card-count').textContent) - selectedCards.size));
+            window.showToast('Cambios aplicados.');
+            detail.remove(); tr.querySelector('.manage-user-cards').click();
+          };
+          tools.querySelector('.admin-bulk-remove').addEventListener('click', () => sendBulkAction('removeCards'));
+          tools.querySelector('.admin-bulk-transfer').addEventListener('click', () => {
+            const destinationUserId = tools.querySelector('.admin-bulk-destination').value;
+            if (!destinationUserId) return window.showToast('Elige el usuario de destino.', true);
+            sendBulkAction('transferCards', { destinationUserId });
+          });
+          tools.querySelector('.admin-bulk-edit').addEventListener('click', () => {
+            const variant = tools.querySelector('.admin-bulk-variant').value || null;
+            const holoValue = tools.querySelector('.admin-bulk-holo').value;
+            const isHolographic = holoValue === '' ? null : holoValue === 'true';
+            if (!variant && isHolographic === null) return window.showToast('Elige una variante o un cambio Holo.', true);
+            sendBulkAction('updateCards', { variant, isHolographic });
+          });
+        });
+
+        tr.querySelector('.toggle-role-btn').addEventListener('click', async () => {
+          await fetch('/api/admin/users', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: u.id, role: u.role === 'admin' ? 'user' : 'admin' }),
+          });
+          window.showToast('Rol actualizado.');
+          loadUsers();
+        });
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    loadCards();
+    loadPacks();
+    loadUsers();
+  })();
+</script>
