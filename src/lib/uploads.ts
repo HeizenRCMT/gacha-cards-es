@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { put } from '@vercel/blob';
 
-const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
+const UPLOADS_DIR = path.resolve(process.cwd(), 'public', 'uploads');
 const ALLOWED_MIME_EXT: Record<string, string> = {
   'image/png': '.png',
   'image/jpeg': '.jpg',
@@ -29,7 +29,6 @@ export async function saveUploadedImage(file: File): Promise<string> {
     throw new Error('Formato no compatible. Usa PNG, JPG, WEBP, GIF o SVG.');
   }
 
-  await fs.mkdir(UPLOADS_DIR, { recursive: true });
   const filename = `${Date.now()}-${crypto.randomUUID()}${ext}`;
   if (process.env.VERCEL || process.env.BLOB_READ_WRITE_TOKEN) {
     if (!process.env.BLOB_READ_WRITE_TOKEN && process.env.VERCEL) {
@@ -42,6 +41,7 @@ export async function saveUploadedImage(file: File): Promise<string> {
     });
     return blob.url;
   }
+  await fs.mkdir(UPLOADS_DIR, { recursive: true });
   const fullPath = path.join(UPLOADS_DIR, filename);
   const buffer = Buffer.from(await file.arrayBuffer());
   await fs.writeFile(fullPath, buffer);
