@@ -117,7 +117,7 @@ const currentUser = await getCurrentUser(Astro.cookies);
           row.style.fontSize = '0.84rem';
           row.innerHTML = `
             <div>
-              <a href="/coleccion?userId=${m.id}" style="font-weight:600;">${m.username}</a>
+              <a href="/perfil?userId=${m.id}" style="font-weight:600;">${m.username}</a>
               <span class="badge" style="font-size:0.68rem; margin-left:0.35rem;">${m.clanRole === 'leader' ? 'Líder' : 'Miembro'}</span>
             </div>
             <div style="display:flex; align-items:center; gap:0.45rem;">

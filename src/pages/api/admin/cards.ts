@@ -204,7 +204,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   }
 };
 
-export const DELETE: APIRoute = async ({ url, cookies }) => {
+export const DELETE: APIRoute = async ({ url, request, cookies }) => {
   const user = await getCurrentUser(cookies);
   if (!user || user.role !== 'admin') {
     return new Response(JSON.stringify({ error: 'Acceso solo para administradores.' }), {
@@ -213,8 +213,13 @@ export const DELETE: APIRoute = async ({ url, cookies }) => {
     });
   }
 
-  const cardId = url.searchParams.get('id');
-  if (!cardId) {
+  let cardIds = url.searchParams.getAll('id');
+  if (request.headers.get('content-type')?.includes('application/json')) {
+    const body = await request.json().catch(() => ({}));
+    if (Array.isArray(body.ids)) cardIds = body.ids.map(String);
+  }
+  cardIds = [...new Set(cardIds.filter(Boolean))].slice(0, 100);
+  if (!cardIds.length) {
     return new Response(JSON.stringify({ error: 'ID de carta requerido.' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
@@ -222,7 +227,7 @@ export const DELETE: APIRoute = async ({ url, cookies }) => {
   }
 
   await connectDB();
-  await Promise.all([Card.findByIdAndDelete(cardId), UserCard.deleteMany({ cardId })]);
+  await Promise.all([Card.deleteMany({ _id: { $in: cardIds } }), UserCard.deleteMany({ cardId: { $in: cardIds } })]);
 
   return new Response(JSON.stringify({ ok: true }), {
     status: 200,

@@ -89,6 +89,10 @@ export const PATCH: APIRoute = async ({ request, cookies }) => {
       if (!username) return Response.json({ error: 'El nombre no puede estar vacío.' }, { status: 400 });
       target.username = username;
     }
+    if (Array.isArray(body.tags)) {
+      const allowedTags = ['owner', 'admin', 'mod', 'winner'] as const;
+      target.tags = [...new Set(body.tags.map(String).filter((tag: string): tag is typeof allowedTags[number] => allowedTags.includes(tag)))];
+    }
     if (Array.isArray(body.userCardIds) && body.userCardIds.length) {
       const userCardIds = [...new Set(body.userCardIds.map(String))].slice(0, 100);
       if (body.action === 'removeCards') {

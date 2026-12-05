@@ -124,6 +124,12 @@ const isAdmin = currentUser?.role === 'admin';
             {CARD_CATEGORIES.filter((c) => c !== 'Persona').map((c) => <option value={c}>{c}</option>)}
             <option value="">Todas las categorías</option>
           </select>
+          <div class="panel-soft" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem;">
+            <span id="admin-card-selection-count" class="badge">0 seleccionadas</span>
+            <button type="button" class="glow-btn glow-btn-sm" id="admin-select-visible-cards">Seleccionar visibles</button>
+            <button type="button" class="glow-btn glow-btn-sm" id="admin-clear-card-selection">Limpiar selección</button>
+            <button type="button" class="glow-btn glow-btn-danger glow-btn-sm" id="admin-delete-selected-cards">Borrar seleccionadas</button>
+          </div>
           <div id="admin-cards-grid" class="grid-cards"></div>
         </section>
 
@@ -216,6 +222,7 @@ const isAdmin = currentUser?.role === 'admin';
                     <th style="padding: 0.65rem;">Correo (Gmail / Outlook)</th>
                     <th style="padding: 0.65rem;">Proveedor</th>
                     <th style="padding: 0.65rem;">Rol</th>
+                    <th style="padding: 0.65rem;">Tags públicos</th>
                     <th style="padding: 0.65rem;">Cartas</th>
                     <th style="padding: 0.65rem;">Sobres</th>
                     <th style="padding: 0.65rem;">Acciones</th>
@@ -246,6 +253,7 @@ const isAdmin = currentUser?.role === 'admin';
   .admin-owned-pick:hover { transform:translateY(-2px);border-color:var(--border-strong); }
   .admin-owned-pick.selected { border-color:#a78bfa;box-shadow:0 0 0 2px #8b5cf655,0 0 18px #8b5cf633;background:#6d28d922; }
   .admin-owned-pick img { width:100%;aspect-ratio:3/3.8;object-fit:cover;border-radius:8px; }
+  .admin-catalog-select{position:absolute;z-index:2;top:.45rem;left:.45rem;padding:.25rem .4rem;border:1px solid var(--border);border-radius:8px;background:#111c;color:white}.card-shell{position:relative}.admin-user-tags{display:grid;grid-template-columns:repeat(2,auto);gap:.25rem;font-size:.75rem}.admin-user-tags label{white-space:nowrap}
 </style>
 
 <script define:vars={{ isAdmin }}>
@@ -296,6 +304,8 @@ const isAdmin = currentUser?.role === 'admin';
     }));
 
     let cardCache = [];
+    const selectedCatalogCards = new Set();
+    const updateCatalogSelectionCount = () => { document.getElementById('admin-card-selection-count').textContent = `${selectedCatalogCards.size} seleccionadas`; };
     const typeSelect = document.getElementById('card-type');
     const parentField = document.getElementById('parent-card-field');
     const parentSelect = document.getElementById('parent-card-id');
@@ -331,8 +341,10 @@ const isAdmin = currentUser?.role === 'admin';
         .filter((c) => !categoryFilter || (c.categories || [c.category]).includes(categoryFilter)).forEach((c) => {
         const el = document.createElement('div');
         el.className = 'card-shell';
+        el.dataset.cardId = c.id;
         el.setAttribute('data-class', c.cardClass);
         el.innerHTML = `
+          <label class="admin-catalog-select"><input type="checkbox" class="admin-catalog-checkbox" ${selectedCatalogCards.has(c.id) ? 'checked' : ''} aria-label="Seleccionar ${c.name}"></label>
           <div class="card-art-wrap"><img src="${c.imageUrl}" alt="${c.name}" loading="lazy" /></div>
           <strong style="font-size:0.9rem;">${c.name}</strong>
           <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
@@ -345,6 +357,10 @@ const isAdmin = currentUser?.role === 'admin';
             <div style="display:flex;gap:.35rem"><button type="button" class="glow-btn glow-btn-sm edit-card-btn">Editar</button><button type="button" class="glow-btn glow-btn-danger glow-btn-sm del-card-btn">Borrar</button></div>
           </div>
         `;
+        el.querySelector('.admin-catalog-checkbox').addEventListener('change', (event) => {
+          if (event.target.checked) selectedCatalogCards.add(c.id); else selectedCatalogCards.delete(c.id);
+          updateCatalogSelectionCount();
+        });
         el.querySelector('.edit-card-btn').addEventListener('click', () => beginEditCard(c));
         el.querySelector('.del-card-btn').addEventListener('click', async () => {
           await fetch(`/api/admin/cards?id=${encodeURIComponent(c.id)}`, { method: 'DELETE' });
@@ -355,6 +371,20 @@ const isAdmin = currentUser?.role === 'admin';
         });
     }
     document.getElementById('admin-card-category-filter').addEventListener('change', renderAdminCards);
+    document.getElementById('admin-select-visible-cards').addEventListener('click', () => {
+      document.querySelectorAll('.admin-catalog-checkbox').forEach((input) => { input.checked = true; const id = input.closest('.card-shell').dataset.cardId; if (id) selectedCatalogCards.add(id); });
+      updateCatalogSelectionCount();
+    });
+    document.getElementById('admin-clear-card-selection').addEventListener('click', () => { selectedCatalogCards.clear(); renderAdminCards(); updateCatalogSelectionCount(); });
+    document.getElementById('admin-delete-selected-cards').addEventListener('click', async () => {
+      const ids = [...selectedCatalogCards];
+      if (!ids.length) return window.showToast('Selecciona al menos una carta.', true);
+      if (!window.confirm(`¿Borrar ${ids.length} cartas y sus copias de usuario?`)) return;
+      const response = await fetch('/api/admin/cards', { method:'DELETE', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ids}) });
+      const result = await response.json();
+      if (!response.ok) return window.showToast(result.error || 'No se pudieron borrar las cartas.', true);
+      selectedCatalogCards.clear(); updateCatalogSelectionCount(); window.showToast(`${ids.length} cartas eliminadas.`); loadCards();
+    });
 
     let editingCardId = '';
     const cardForm = document.getElementById('create-card-form');
@@ -499,6 +529,7 @@ const isAdmin = currentUser?.role === 'admin';
           <td style="padding:0.65rem; color:#e5e7eb;">${u.email || '—'}</td>
           <td style="padding:0.65rem;"><span class="badge">${u.provider}</span></td>
           <td style="padding:0.65rem;"><span class="badge">${u.role}</span></td>
+          <td style="padding:0.65rem;"><div class="admin-user-tags">${[['owner','Owner'],['admin','Admin'],['mod','Mod'],['winner','Winner']].map(([tag,label])=>`<label><input type="checkbox" value="${tag}" ${u.tags?.includes(tag)?'checked':''}> ${label}</label>`).join('')}<button type="button" class="glow-btn glow-btn-sm save-user-tags">Guardar tags</button></div></td>
           <td class="user-card-count" style="padding:0.65rem;">${u.cardCount}</td>
           <td style="padding:0.65rem;">${u.packCharges}/10</td>
           <td style="padding:0.65rem; display:flex; gap:0.4rem; flex-wrap:wrap;">
@@ -517,6 +548,13 @@ const isAdmin = currentUser?.role === 'admin';
           window.showToast(`Sobres añadidos a ${u.username}.`);
           loadUsers();
         });
+        tr.querySelector('.save-user-tags').addEventListener('click', async () => {
+          const tags = [...tr.querySelectorAll('.admin-user-tags input:checked')].map(input => input.value);
+          const response = await fetch('/api/admin/users', { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({userId:u.id,tags}) });
+          const result = await response.json();
+          if (!response.ok) return window.showToast(result.error || 'No se pudieron guardar los tags.', true);
+          window.showToast('Tags actualizados.'); loadUsers();
+        });
         tr.querySelector('.save-user-name').addEventListener('click', async () => {
           const username = tr.querySelector('.user-name-input').value.trim();
           const response = await fetch('/api/admin/users', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: u.id, username }) });
@@ -530,7 +568,7 @@ const isAdmin = currentUser?.role === 'admin';
           if (existing) { existing.remove(); return; }
           const detail = document.createElement('tr');
           detail.id = `manage-cards-${u.id}`;
-          detail.innerHTML = `<td colspan="7" style="padding:.75rem;"><div class="user-card-tools panel">Cargando inventario…</div></td>`;
+          detail.innerHTML = `<td colspan="8" style="padding:.75rem;"><div class="user-card-tools panel">Cargando inventario…</div></td>`;
           tr.after(detail);
           const tools = detail.querySelector('.user-card-tools');
           const [inventoryResponse, cardsResponse] = await Promise.all([fetch(`/api/inventory?userId=${encodeURIComponent(u.id)}`), fetch('/api/admin/cards')]);

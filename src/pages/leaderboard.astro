@@ -82,6 +82,7 @@ import Layout from '../layouts/Layout.astro';
                     <td style="padding:0.65rem;">${p.cardCount} (${p.uniqueCount})</td>
                     <td style="padding:0.65rem;">✦ ${p.holoCount} · Apex ${p.apexCount}</td>
                     <td style="padding:0.65rem; text-align:right;">
+                      <a href="/perfil?userId=${p.id}" class="glow-btn glow-btn-sm">Perfil</a>
                       <a href="/coleccion?userId=${p.id}" class="glow-btn glow-btn-sm">Ver colección</a>
                     </td>
                   </tr>

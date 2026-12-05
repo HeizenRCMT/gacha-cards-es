@@ -2,11 +2,14 @@ import type { APIRoute } from 'astro';
 import { getCurrentUser, serializeUser } from '../../lib/auth';
 import { connectDB } from '../../lib/db';
 import { UserCard } from '../../models/UserCard';
+import { User } from '../../models/User';
+import { Card } from '../../models/Card';
 import { saveUploadedImage, isValidImageUrl } from '../../lib/uploads';
 
-export const GET: APIRoute = async ({ cookies }) => {
-  const user = await getCurrentUser(cookies);
-  if (!user) {
+export const GET: APIRoute = async ({ cookies, url }) => {
+  const sessionUser = await getCurrentUser(cookies);
+  const targetId = url.searchParams.get('userId') || (sessionUser ? String(sessionUser._id) : '');
+  if (!targetId) {
     return new Response(JSON.stringify({ error: 'No autenticado.' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json' },
@@ -14,12 +17,25 @@ export const GET: APIRoute = async ({ cookies }) => {
   }
 
   await connectDB();
-  const cards = await UserCard.find({ ownerId: user._id }).select('value');
+  const user = await User.findById(targetId).populate('favoriteCardIds', 'name imageUrl cardClass categories category');
+  if (!user) return Response.json({ error: 'Perfil no encontrado.' }, { status: 404 });
+  const cards = await UserCard.find({ ownerId: user._id }).select('value cardId variant isHolographic');
   const totalValue = cards.reduce((sum, c) => sum + (c.value || 0), 0);
+  const catalogIds = (await Card.find().select('_id')).map((card) => String(card._id));
+  const ownsVariant = (variant: string) => {
+    const owned = new Set(cards.filter((card) => variant === 'holo' ? card.isHolographic : (card.variant || 'normal') === variant).map((card) => String(card.cardId)));
+    return catalogIds.length > 0 && catalogIds.every((id) => owned.has(id));
+  };
+  const hiddenTags = [
+    ...(ownsVariant('normal') ? ['completionista'] : []),
+    ...(ownsVariant('holo') ? ['completionista holográfico'] : []),
+    ...(ownsVariant('inverted') ? ['completionista inverso'] : []),
+  ];
+  const isSelf = Boolean(sessionUser && String(sessionUser._id) === String(user._id));
 
   return new Response(
     JSON.stringify({
-      user: serializeUser(user, true),
+      user: { ...serializeUser(user, isSelf), tags: user.tags || [], hiddenTags, achievements: (user.unlockedAchievements || []).map((a) => a.key), favoriteCards: user.favoriteCardIds || [] },
       stats: { cardCount: cards.length, totalValue },
     }),
     { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -80,6 +96,10 @@ export const PATCH: APIRoute = async ({ request, cookies }) => {
       }
       if (typeof body.bgGradient === 'string' && body.bgGradient.trim()) {
         user.bgGradient = body.bgGradient.trim().slice(0, 240);
+      }
+      if (Array.isArray(body.favoriteCardIds)) {
+        const ownedIds = new Set((await UserCard.find({ ownerId: user._id }).select('cardId')).map((item) => String(item.cardId)));
+        user.favoriteCardIds = [...new Set(body.favoriteCardIds.map(String).filter((id: string) => ownedIds.has(id)))].slice(0, 5) as any;
       }
       if (typeof body.avatarUrl === 'string') {
         const v = body.avatarUrl.trim();

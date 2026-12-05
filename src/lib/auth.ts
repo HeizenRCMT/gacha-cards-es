@@ -142,6 +142,7 @@ export interface SafeUser {
   id: string;
   username: string;
   role: 'admin' | 'user';
+  tags: string[];
   provider: 'google' | 'microsoft' | 'local';
   avatarUrl: string;
   bannerUrl: string;
@@ -161,6 +162,7 @@ export function serializeUser(user: IUser, includeEmail = false): SafeUser {
     id: String(user._id),
     username: user.username,
     role: user.role,
+    tags: user.tags || [],
     provider: user.provider,
     avatarUrl: user.avatarUrl || '',
     bannerUrl: user.bannerUrl || '',

@@ -210,6 +210,7 @@ const currentUser = await getCurrentUser(Astro.cookies);
               </div>
             </div>
             <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+              <a href="/perfil?userId=${u.id}" class="glow-btn glow-btn-sm" style="flex:1;">Perfil</a>
               <a href="/coleccion?userId=${u.id}" class="glow-btn glow-btn-sm" style="flex:1;">Cartas</a>
               <a href="/intercambios?partner=${u.id}" class="glow-btn glow-btn-primary glow-btn-sm" style="flex:1;">Intercambiar</a>
               <button type="button" class="glow-btn glow-btn-danger glow-btn-sm remove-f">✕</button>

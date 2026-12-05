@@ -7,6 +7,8 @@ import { UserCard } from '../models/UserCard';
 
 const currentDoc = await getCurrentUser(Astro.cookies);
 const user = currentDoc ? serializeUser(currentDoc, true) : null;
+const viewedUserId = Astro.url.searchParams.get('userId');
+const viewingOther = Boolean(viewedUserId && String(currentDoc?._id || '') !== viewedUserId);
 
 let stats = { cardCount: 0, totalValue: 0 };
 if (currentDoc) {
@@ -21,7 +23,9 @@ if (currentDoc) {
 
 <Layout title="Mi Perfil — SaboteadoresOG (Official Gacha)">
   {
-    !user ? (
+    viewingOther ? (
+      <section id="public-profile-view" class="panel profile-showcase">Cargando perfil…</section>
+    ) : !user ? (
       <div class="panel" style="text-align: center; padding: 3rem;">
         <h1 style="margin: 0 0 0.5rem 0;">Personaliza tu perfil</h1>
         <p style="margin: 0 0 1.25rem 0; color: var(--text-muted);">
@@ -153,6 +157,16 @@ if (currentDoc) {
             </button>
           </form>
         </section>
+        <section class="panel profile-showcase" style="grid-column:1/-1;">
+          <h2 style="margin:0 0 .75rem;">Logros y cartas favoritas</h2>
+          <div id="profile-achievements" class="profile-achievements">Cargando logros…</div>
+          <div id="profile-own-tags" class="profile-tags"></div>
+          <h3 style="margin:1rem 0 .4rem;">Cartas favoritas</h3>
+          <p style="margin:.1rem 0 .7rem;color:var(--text-muted);font-size:.85rem;">Elige hasta 5 cartas de tu colección para mostrarlas en tu perfil público.</p>
+          <div id="favorite-card-picker" class="favorite-card-picker">Cargando colección…</div>
+          <button type="button" class="glow-btn glow-btn-primary" id="save-favorites" style="margin-top:.7rem;">Guardar favoritas</button>
+          <div id="favorite-card-display" class="favorite-card-display"></div>
+        </section>
       </div>
     )
   }
@@ -160,6 +174,39 @@ if (currentDoc) {
 
 <script is:inline>
   (function () {
+    const publicView = document.getElementById('public-profile-view');
+    const achievementNames = { 'all:classes': 'Escalera de rarezas', 'all:holo': 'Completionista holográfico', 'all:inverted': 'Completionista inverso', 'all:abnormal': 'Colección anormal completa', 'friends:5': 'Buen círculo', 'leaderboard:first': 'Número uno', 'clan:member': 'En equipo' };
+    const escapeHtml = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const renderProfile = (container, data) => {
+      const { user, stats } = data;
+      const tags = [...(user.tags || []), ...(user.hiddenTags || [])];
+      container.innerHTML = `<div class="profile-banner" style="background-image:${user.bannerUrl ? `url('${escapeHtml(user.bannerUrl)}')` : 'linear-gradient(120deg,#25272b,#111214)'}"></div><div class="profile-body"><img class="profile-avatar" src="${escapeHtml(user.avatarUrl || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="%23262930"/></svg>')}" alt=""><div><h1>${escapeHtml(user.username)}</h1><p>${escapeHtml(user.bio || 'Sin biografía todavía.')}</p><div class="profile-tags">${tags.map(t=>`<span class="profile-tag">${escapeHtml(t)}</span>`).join('')}</div></div><a class="glow-btn" href="/coleccion?userId=${encodeURIComponent(user.id)}">Ver colección</a></div><div class="profile-stats"><span>${stats.cardCount} cartas</span><span>${stats.totalValue} valor total</span><span>${user.packsOpened} sobres abiertos</span></div><h2>Logros</h2><div class="profile-achievements">${(user.achievements || []).length ? user.achievements.map(key=>`<span class="profile-achievement">🏆 ${escapeHtml(achievementNames[key] || key.replace(/^(class:)/,'Coleccionista '))}</span>`).join('') : '<span class="muted">Aún no hay logros desbloqueados.</span>'}</div><h2>Cartas favoritas</h2><div class="favorite-card-display">${(user.favoriteCards || []).length ? user.favoriteCards.map(c=>`<a href="/indice" class="favorite-card"><img src="${escapeHtml(c.imageUrl)}" alt=""><strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(c.cardClass)}</small></a>`).join('') : '<span class="muted">Todavía no ha elegido cartas favoritas.</span>'}</div></div>`;
+    };
+    if (publicView) {
+      fetch(`/api/profile?userId=${encodeURIComponent(new URLSearchParams(location.search).get('userId'))}`).then(r=>r.json()).then(d=>{ if (!d.user) throw new Error(d.error || 'No se pudo cargar el perfil.'); renderProfile(publicView,d); }).catch(e=>{ publicView.textContent=e.message; });
+      return;
+    }
+    const showcase = document.getElementById('profile-achievements');
+    if (showcase) {
+      Promise.all([fetch('/api/profile').then(r=>r.json()), fetch('/api/achievements').then(r=>r.json()).catch(()=>({achievements:[]}))]).then(async ([d, achievementData])=>{
+        const achievements = (achievementData.achievements || []).filter(a=>a.unlocked).map(a=>a.key);
+        showcase.innerHTML = achievements.length ? achievements.map(key=>`<span class="profile-achievement">🏆 ${escapeHtml(achievementNames[key] || key.replace(/^class:/,'Coleccionista '))}</span>`).join('') : '<span class="muted">Aún no hay logros desbloqueados.</span>';
+        document.getElementById('profile-own-tags').innerHTML = [...(d.user.tags || []), ...(d.user.hiddenTags || [])].map(tag=>`<span class="profile-tag">${escapeHtml(tag)}</span>`).join('');
+        const [inventoryResponse] = await Promise.all([fetch('/api/inventory')]);
+        const inventory = await inventoryResponse.json();
+        const items = [...new Map((inventory.items || []).map(c=>[c.cardId,c])).values()];
+        const favs = new Set((d.user.favoriteCards || []).map(c=>c.id || c._id));
+        const picker = document.getElementById('favorite-card-picker');
+        picker.innerHTML = items.map(c=>`<label class="favorite-option"><input type="checkbox" value="${c.cardId}" ${favs.has(c.cardId) ? 'checked' : ''}><img src="${escapeHtml(c.imageUrl)}" alt=""><span>${escapeHtml(c.name)}</span></label>`).join('') || '<span class="muted">Consigue cartas para elegir favoritas.</span>';
+        document.getElementById('save-favorites').addEventListener('click', async()=>{
+          const ids=[...picker.querySelectorAll('input:checked')].map(x=>x.value);
+          if(ids.length>5) return window.showToast('Puedes elegir un máximo de 5 cartas.',true);
+          const res=await fetch('/api/profile',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({favoriteCardIds:ids})});
+          if(!res.ok) return window.showToast('No se pudieron guardar las favoritas.',true);
+          window.showToast('Cartas favoritas guardadas.');
+        });
+      }).catch(()=>{ showcase.textContent='No se pudieron cargar los logros.'; });
+    }
     const loginBtn = document.getElementById('profile-login-btn');
     if (loginBtn) {
       loginBtn.addEventListener('click', () => window.openAuthModal && window.openAuthModal());
@@ -262,3 +309,7 @@ if (currentDoc) {
     });
   })();
 </script>
+
+<style is:global>
+  .profile-showcase{background:#18191c;border:1px solid #414348;color:#e5e7eb}.profile-showcase h2{color:#f3f4f6}.profile-banner{height:170px;background-size:cover;background-position:center;border-radius:10px 10px 0 0}.profile-body{display:flex;align-items:center;gap:1rem;padding:1rem;flex-wrap:wrap}.profile-body h1{margin:0;color:#f3f4f6}.profile-body p{margin:.25rem 0;color:#b8bbc2}.profile-avatar{width:76px;height:76px;border:3px solid #777;border-radius:18px;object-fit:cover;background:#292a2e}.profile-tags,.profile-achievements,.favorite-card-display{display:flex;gap:.5rem;flex-wrap:wrap}.profile-tag,.profile-achievement{display:inline-flex;padding:.4rem .65rem;border:1px solid #55585f;border-radius:999px;background:#282a2f;color:#e2e3e7;font-size:.8rem}.profile-stats{display:flex;gap:.6rem;flex-wrap:wrap;padding:.7rem 1rem;border-block:1px solid #3a3b40;color:#c5c6ca}.profile-showcase>h2,.profile-showcase>h3{margin:1rem 0 .6rem}.profile-achievements,.favorite-card-display{padding:0 1rem 1rem}.favorite-card{width:130px;display:grid;gap:.25rem;padding:.45rem;background:#222429;border:1px solid #474950;border-radius:10px;color:#eee;text-decoration:none}.favorite-card img{width:100%;height:100px;object-fit:cover;border-radius:6px}.favorite-card small,.muted{color:#a6a8ad}.favorite-card-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.45rem;max-height:300px;overflow:auto}.favorite-option{display:flex;align-items:center;gap:.45rem;padding:.4rem;border:1px solid #414348;background:#222429;border-radius:8px;cursor:pointer}.favorite-option img{width:36px;height:44px;object-fit:cover;border-radius:4px}.favorite-option span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem}
+</style>

@@ -11,6 +11,8 @@ export interface IUser extends Document {
   provider: 'google' | 'microsoft' | 'local';
   providerId?: string;
   role: 'admin' | 'user';
+  tags: ('owner' | 'admin' | 'mod' | 'winner')[];
+  favoriteCardIds: mongoose.Types.ObjectId[];
   username: string;
   avatarUrl: string;
   bannerUrl: string;
@@ -40,6 +42,8 @@ const UserSchema = new Schema<IUser>(
     provider: { type: String, enum: ['google', 'microsoft', 'local'], default: 'local' },
     providerId: { type: String, default: '' },
     role: { type: String, enum: ['admin', 'user'], default: 'user' },
+    tags: { type: [String], enum: ['owner', 'admin', 'mod', 'winner'], default: [] },
+    favoriteCardIds: { type: [Schema.Types.ObjectId], ref: 'Card', default: [] },
     username: { type: String, required: true, trim: true, maxlength: 40 },
     avatarUrl: { type: String, default: '' },
     bannerUrl: { type: String, default: '' },
