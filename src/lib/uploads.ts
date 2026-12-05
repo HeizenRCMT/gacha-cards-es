@@ -32,7 +32,9 @@ export async function saveUploadedImage(file: File): Promise<string> {
   const filename = `${Date.now()}-${crypto.randomUUID()}${ext}`;
   if (process.env.VERCEL || process.env.BLOB_READ_WRITE_TOKEN) {
     if (!process.env.BLOB_READ_WRITE_TOKEN && process.env.VERCEL) {
-      throw new Error('Configura el almacenamiento Vercel Blob para subir imágenes.');
+      throw new Error(
+        'Falta BLOB_READ_WRITE_TOKEN. Conecta un almacén Vercel Blob al proyecto o añade esta variable en Settings > Environment Variables y vuelve a desplegar.'
+      );
     }
     const blob = await put(`uploads/${filename}`, file, {
       access: 'public',
