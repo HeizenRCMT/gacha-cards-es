@@ -36,7 +36,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       categories: p.card.categories?.length ? p.card.categories : [p.card.category],
       cardClass: p.card.cardClass, isHolographic: p.isHolographic, variant: p.variant,
       value: p.value, rarenessScore: computeRarenessScore(p.card.cardClass, p.isHolographic),
-    }));
+    })).sort((a, b) => b.rarenessScore - a.rarenessScore || b.value - a.value);
     return Response.json({ packName: pack.name, packCharges: updatedUser.packCharges, packsOpened: amount, cards });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Error al abrir el sobre.';

@@ -163,7 +163,7 @@ import { CARD_CATEGORIES, CARD_CLASSES } from '../lib/constants';
           </div>
 
           <div style="border-top:1px solid var(--border); padding-top:0.65rem; margin-top:0.65rem;">
-            <p style="margin:0 0 .55rem;font-size:.78rem;color:var(--text-dim);">${c.description || 'Sin descripción.'}</p>
+            <p class="card-description" style="margin:0 0 .55rem;font-size:.78rem;">${c.description || 'Sin descripción.'}</p>
             <button type="button" class="glow-btn glow-btn-sm owners-open-btn" data-card-id="${c.id}">Quién las tiene · ${c.owners.length} propietarios</button>
           </div>
         `;

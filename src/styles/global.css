@@ -246,7 +246,7 @@ textarea {
     0 0 18px rgba(192, 132, 252, 0.3),
     0 0 32px rgba(56, 189, 248, 0.2);
 }
-.card-shell[data-class='Apex']::after {
+.card-shell[data-class='Apex'][data-holo='true']::after {
   content: '';
   position: absolute;
   inset: -3px;
@@ -257,6 +257,10 @@ textarea {
   z-index: -1;
   animation: rgbSpin 5s linear infinite;
   pointer-events: none;
+}
+
+.card-description {
+  color: #fff;
 }
 
 /* 2. Mítica (Red Glow) */

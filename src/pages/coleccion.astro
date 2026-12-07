@@ -241,7 +241,7 @@ const requestedUserId = Astro.url.searchParams.get('userId') || '';
             <span class="badge">${card.cardClass}</span>
             ${(card.categories || [card.category]).map((category) => `<span class="badge">${category}</span>`).join('')}
           </div>
-          <p style="margin:0; font-size:0.76rem; color:var(--text-dim); min-height:2.1em;">
+          <p class="card-description" style="margin:0; font-size:0.76rem; min-height:2.1em;">
             ${card.description || ''}
           </p>
           <div style="font-size:0.78rem; color:var(--text-muted); display:flex; justify-content:space-between; border-top:1px solid var(--border); padding-top:0.45rem;">
