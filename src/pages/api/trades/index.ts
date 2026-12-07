@@ -7,6 +7,7 @@ import { User } from '../../../models/User';
 import { UserCard } from '../../../models/UserCard';
 import type { IUser } from '../../../models/User';
 import type { ICard } from '../../../models/Card';
+import { computeCardValue } from '../../../lib/constants';
 
 function formatUserCard(uc: unknown) {
   if (!uc || typeof uc !== 'object') return null;
@@ -25,22 +26,25 @@ function formatUserCard(uc: unknown) {
       category: 'Persona',
       categories: ['Persona'],
       cardClass: 'Común',
-      isHolographic: doc.isHolographic,
+      isHolographic: doc.variant === 'abnormal' ? false : doc.isHolographic,
       variant: doc.variant || 'normal',
       value: doc.value || 0,
     };
   }
+  const abnormal = doc.cardId.cardType === 'abnormal' || doc.variant === 'abnormal';
+  const parent = doc.cardId.parentCardId as unknown as ICard | null;
+  const baseCard = abnormal && parent && typeof parent === 'object' && 'name' in parent ? parent : doc.cardId;
   return {
     userCardId: String(doc._id),
     cardId: String(doc.cardId._id),
     name: doc.cardId.name,
     imageUrl: doc.cardId.imageUrl,
-    category: doc.cardId.category,
-    categories: doc.cardId.categories?.length ? doc.cardId.categories : [doc.cardId.category],
-    cardClass: doc.cardId.cardClass,
-    isHolographic: doc.isHolographic,
-    variant: doc.variant || 'normal',
-    value: doc.value,
+    category: baseCard.category,
+    categories: baseCard.categories?.length ? baseCard.categories : [baseCard.category],
+    cardClass: baseCard.cardClass,
+    isHolographic: abnormal ? false : doc.isHolographic,
+    variant: abnormal ? 'abnormal' : doc.variant || 'normal',
+    value: abnormal ? computeCardValue(baseCard.cardClass, true, baseCard.baseValue) : doc.value,
   };
 }
 
@@ -60,8 +64,8 @@ export const GET: APIRoute = async ({ cookies }) => {
     .sort({ updatedAt: -1 })
     .populate('initiatorId')
     .populate('recipientId')
-    .populate({ path: 'initiatorCards', populate: { path: 'cardId' } })
-    .populate({ path: 'recipientCards', populate: { path: 'cardId' } });
+    .populate({ path: 'initiatorCards', populate: { path: 'cardId', populate: { path: 'parentCardId' } } })
+    .populate({ path: 'recipientCards', populate: { path: 'cardId', populate: { path: 'parentCardId' } } });
 
   const myId = String(user._id);
   const formatted = trades.map((t) => {

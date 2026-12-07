@@ -146,11 +146,23 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     await connectDB();
     if (cardType === 'abnormal') {
       const parent = parentCardId ? await Card.findById(parentCardId) : null;
-      if (!parent || parent.cardType === 'abnormal' || parentCardId === cardId) {
-        return new Response(JSON.stringify({ error: 'Selecciona una carta normal a la que pertenezca esta carta anormal.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      const parentCategories = parent?.categories?.length ? parent.categories : parent ? [parent.category] : [];
+      if (!parent || parent.cardType === 'abnormal' || parentCardId === cardId || !parentCategories.includes('Persona')) {
+        return new Response(JSON.stringify({ error: 'Selecciona una carta normal de la categoría Persona para asociar esta versión anormal.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
       }
+      category = parent.category;
+      categories = parentCategories;
+      cardClass = parent.cardClass;
+      baseValue = parent.baseValue ?? null;
+      canBeHolographic = false;
+      canBeInverted = false;
+      canBeAbnormal = false;
     } else {
       parentCardId = '';
+      if (cardId && !categories.includes('Persona') && await Card.exists({ cardType: 'abnormal', parentCardId: cardId })) {
+        return new Response(JSON.stringify({ error: 'Esta carta tiene una versión Anormal. Mantén Persona entre sus categorías o elimina primero la versión Anormal.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
+      canBeAbnormal = canBeAbnormal && categories.includes('Persona');
     }
     const values = {
       cardType,

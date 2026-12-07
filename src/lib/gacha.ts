@@ -42,8 +42,12 @@ export async function rollPackCards(params: {
     ],
   });
   const abnormalCards = await Card.find({ cardType: 'abnormal', parentCardId: { $in: matchingCards.map((card) => card._id) } });
+  const matchingCardsById = new Map(matchingCards.map((card) => [String(card._id), card]));
   const abnormalitiesByParent = new Map<string, ICard[]>();
   for (const abnormalCard of abnormalCards) {
+    const parent = matchingCardsById.get(String(abnormalCard.parentCardId));
+    const parentCategories = parent?.categories?.length ? parent.categories : parent ? [parent.category] : [];
+    if (!parent || !parentCategories.includes('Persona')) continue;
     const parentId = String(abnormalCard.parentCardId);
     const list = abnormalitiesByParent.get(parentId) || [];
     list.push(abnormalCard);
@@ -71,10 +75,9 @@ export async function rollPackCards(params: {
     const chosenClass = pickWeightedClass(availableClasses);
     const classCards = byClass.get(chosenClass)!;
     const chosenCard = classCards[Math.floor(Math.random() * classCards.length)];
-    const isHolographic = Boolean(chosenCard.canBeHolographic) && Math.random() < holoChance;
     const variantRoll = Math.random();
     const abnormalVariants = abnormalitiesByParent.get(String(chosenCard._id)) || [];
-    const abnormalChance = chosenCard.canBeAbnormal ? 0.001 : 0;
+    const abnormalChance = chosenCard.canBeAbnormal && abnormalVariants.length ? 0.001 : 0;
     const invertedChance = chosenCard.canBeInverted ? 0.009 : 0;
     const variant = variantRoll < abnormalChance
       ? 'abnormal'
@@ -84,7 +87,10 @@ export async function rollPackCards(params: {
     const pulledCard = variant === 'abnormal' && abnormalVariants.length
       ? abnormalVariants[Math.floor(Math.random() * abnormalVariants.length)]
       : chosenCard;
-    const value = computeCardValue(pulledCard.cardClass, isHolographic, pulledCard.baseValue);
+    const isHolographic = variant !== 'abnormal'
+      && Boolean(chosenCard.canBeHolographic)
+      && Math.random() < holoChance;
+    const value = computeCardValue(pulledCard.cardClass, isHolographic || variant === 'abnormal', pulledCard.baseValue);
 
     results.push({
       card: pulledCard,

@@ -19,11 +19,23 @@ export const GET: APIRoute = async ({ cookies, url }) => {
   await connectDB();
   const user = await User.findById(targetId).populate('favoriteCardIds', 'name imageUrl cardClass categories category');
   if (!user) return Response.json({ error: 'Perfil no encontrado.' }, { status: 404 });
-  const cards = await UserCard.find({ ownerId: user._id }).select('value cardId variant isHolographic');
+  const cards = await UserCard.find({ ownerId: user._id }).select('value cardId variant isHolographic')
+    .populate({ path: 'cardId', populate: { path: 'parentCardId', select: '_id' } });
   const totalValue = cards.reduce((sum, c) => sum + (c.value || 0), 0);
-  const catalogIds = (await Card.find().select('_id')).map((card) => String(card._id));
+  const catalogIds = (await Card.find({ cardType: { $ne: 'abnormal' } }).select('_id')).map((card) => String(card._id));
   const ownsVariant = (variant: string) => {
-    const owned = new Set(cards.filter((card) => variant === 'holo' ? card.isHolographic : (card.variant || 'normal') === variant).map((card) => String(card.cardId)));
+    const owned = new Set(cards.filter((ownedCard) => {
+      const card = ownedCard.cardId as any;
+      const abnormal = card?.cardType === 'abnormal' || ownedCard.variant === 'abnormal';
+      return variant === 'holo'
+        ? ownedCard.isHolographic || abnormal
+        : !abnormal && (ownedCard.variant || 'normal') === variant;
+    }).map((ownedCard) => {
+      const card = ownedCard.cardId as any;
+      const abnormal = card?.cardType === 'abnormal' || ownedCard.variant === 'abnormal';
+      const id = abnormal ? card?.parentCardId?._id || card?.parentCardId : card?._id;
+      return id ? String(id) : '';
+    }));
     return catalogIds.length > 0 && catalogIds.every((id) => owned.has(id));
   };
   const hiddenTags = [

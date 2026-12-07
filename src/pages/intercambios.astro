@@ -224,10 +224,10 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
     }
 
     function openTradeStack(copies, selectedSet, onUpdate, container, items) {
-      const sorted = [...copies].sort((a, b) => Number(b.isHolographic) - Number(a.isHolographic)
+      const sorted = [...copies].sort((a, b) => Number(b.isHolographic || b.variant === 'abnormal') - Number(a.isHolographic || a.variant === 'abnormal')
         || variantRank(b) - variantRank(a) || b.value - a.value);
       activeStack = { selectedSet, onUpdate, container, items };
-      stackModal.querySelector('.trade-stack-title').textContent = `${sorted[0].name} · ${sorted.length} cartas`;
+      stackModal.querySelector('.trade-stack-title').textContent = `${sorted[0].stackName || sorted[0].name} · ${sorted.length} cartas`;
       const grid = stackModal.querySelector('.trade-stack-modal-grid');
       grid.innerHTML = '';
       sorted.forEach((item) => {
@@ -261,25 +261,26 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
       }
       const grouped = new Map();
       items.forEach((item) => {
-        const copies = grouped.get(item.cardId) || [];
+        const stackId = item.stackCardId || item.cardId;
+        const copies = grouped.get(stackId) || [];
         copies.push(item);
-        grouped.set(item.cardId, copies);
+        grouped.set(stackId, copies);
       });
       grouped.forEach((copies) => {
-        copies.sort((a, b) => Number(b.isHolographic) - Number(a.isHolographic)
+        copies.sort((a, b) => Number(b.isHolographic || b.variant === 'abnormal') - Number(a.isHolographic || a.variant === 'abnormal')
           || variantRank(b) - variantRank(a) || b.value - a.value);
         const representative = copies[0];
         const selectedCopies = copies.filter((item) => selectedSet.has(item.userCardId)).length;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'mini-pick card-shell trade-stack-open' + (selectedCopies ? ' selected' : '');
-        btn.dataset.class = representative.cardClass;
+        btn.dataset.class = representative.stackCardClass || representative.cardClass;
         if (representative.variant === 'inverted') btn.style.filter = 'invert(1)';
         btn.innerHTML = `
-          <img src="${representative.imageUrl}" alt="${representative.name}" style="${representative.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" />
+          <img src="${representative.stackImageUrl || representative.imageUrl}" alt="${representative.stackName || representative.name}" />
           <span class="badge trade-stack-count">×${copies.length}</span>
-          <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${representative.name}</strong>
-          <span style="color:var(--text-muted);font-size:.7rem;">${representative.cardClass}${representative.isHolographic ? ' · ✦ Holo' : representative.variant === 'inverted' ? ' · Invertida' : representative.variant === 'abnormal' ? ' · Anormal' : ''} · ${representative.value}</span>
+          <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${representative.stackName || representative.name}</strong>
+          <span style="color:var(--text-muted);font-size:.7rem;">${representative.stackCardClass || representative.cardClass}${representative.isHolographic ? ' · ✦ Holo' : representative.variant === 'inverted' ? ' · Invertida' : representative.variant === 'abnormal' ? ' · Anormal' : ''} · ${representative.value}</span>
           <span style="color:var(--text-dim);font-size:.68rem;">${selectedCopies ? `${selectedCopies} seleccionadas · ` : ''}Toca para ver copias</span>
         `;
         btn.addEventListener('click', () => openTradeStack(copies, selectedSet, onUpdate, container, items));

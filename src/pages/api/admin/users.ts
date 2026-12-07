@@ -104,12 +104,36 @@ export const PATCH: APIRoute = async ({ request, cookies }) => {
       } else if (body.action === 'updateCards') {
         const cards = await UserCard.find({ _id: { $in: userCardIds }, ownerId: target._id }).populate('cardId');
         const variant = ['normal', 'inverted', 'abnormal'].includes(body.variant) ? body.variant : null;
+        const updates = [];
         for (const ownedCard of cards) {
-          const catalogCard = ownedCard.cardId as any;
+          let catalogCard = ownedCard.cardId as any;
           if (!catalogCard) continue;
-          if (variant) ownedCard.variant = variant;
-          if (typeof body.isHolographic === 'boolean') ownedCard.isHolographic = body.isHolographic;
-          ownedCard.value = computeCardValue(catalogCard.cardClass, ownedCard.isHolographic, catalogCard.baseValue);
+          let nextVariant = variant || ownedCard.variant || 'normal';
+          let isHolographic = typeof body.isHolographic === 'boolean' ? body.isHolographic : ownedCard.isHolographic;
+          if (!variant && isHolographic && nextVariant === 'abnormal') nextVariant = 'normal';
+          if (nextVariant === 'abnormal') {
+            if (catalogCard.cardType !== 'abnormal') {
+              const parentCategories = catalogCard.categories?.length ? catalogCard.categories : [catalogCard.category];
+              if (!parentCategories.includes('Persona')) return Response.json({ error: 'Las versiones Anormales solo se pueden asignar a cartas Persona.' }, { status: 400 });
+              const abnormalCard = await Card.findOne({ cardType: 'abnormal', parentCardId: catalogCard._id });
+              if (!abnormalCard) return Response.json({ error: `No existe una versión Anormal de ${catalogCard.name}.` }, { status: 400 });
+              catalogCard = abnormalCard;
+              ownedCard.cardId = abnormalCard._id;
+            }
+            isHolographic = false;
+          } else if (catalogCard.cardType === 'abnormal') {
+            const parent = await Card.findById(catalogCard.parentCardId);
+            if (!parent) return Response.json({ error: 'La carta Anormal ya no tiene una carta Persona asociada.' }, { status: 400 });
+            catalogCard = parent;
+            ownedCard.cardId = parent._id;
+          }
+          if (isHolographic && nextVariant === 'abnormal') nextVariant = 'normal';
+          ownedCard.variant = nextVariant;
+          ownedCard.isHolographic = isHolographic;
+          ownedCard.value = computeCardValue(catalogCard.cardClass, isHolographic || nextVariant === 'abnormal', catalogCard.baseValue);
+          updates.push(ownedCard);
+        }
+        for (const ownedCard of updates) {
           await ownedCard.save();
         }
       }
@@ -122,16 +146,24 @@ export const PATCH: APIRoute = async ({ request, cookies }) => {
       const moved = await UserCard.updateOne({ _id: body.userCardId, ownerId: target._id }, { $set: { ownerId: destination._id } });
       if (!moved.modifiedCount) return Response.json({ error: 'No se encontró esa carta en el inventario.' }, { status: 404 });
     } else if (body.action === 'addCard' && typeof body.cardId === 'string') {
-      const card = await Card.findById(body.cardId);
+      let card = await Card.findById(body.cardId);
       if (!card) return Response.json({ error: 'Carta del catálogo no encontrada.' }, { status: 404 });
-      const isHolographic = body.isHolographic === true;
-      const variant = ['normal', 'inverted', 'abnormal'].includes(body.variant) ? body.variant : 'normal';
+      let isHolographic = body.isHolographic === true;
+      let variant = ['normal', 'inverted', 'abnormal'].includes(body.variant) ? body.variant : 'normal';
+      if (variant === 'abnormal' && card.cardType !== 'abnormal') {
+        const categories = card.categories?.length ? card.categories : [card.category];
+        if (!categories.includes('Persona')) return Response.json({ error: 'Las versiones Anormales solo se pueden asignar a cartas Persona.' }, { status: 400 });
+        const abnormalCard = await Card.findOne({ cardType: 'abnormal', parentCardId: card._id });
+        if (!abnormalCard) return Response.json({ error: `No existe una versión Anormal de ${card.name}.` }, { status: 400 });
+        card = abnormalCard;
+      }
+      if (card.cardType === 'abnormal') { variant = 'abnormal'; isHolographic = false; }
       await UserCard.create({
         ownerId: target._id,
         cardId: card._id,
         isHolographic,
         variant,
-        value: computeCardValue(card.cardClass, isHolographic, card.baseValue),
+        value: computeCardValue(card.cardClass, isHolographic || variant === 'abnormal', card.baseValue),
         obtainedFrom: 'Administración',
       });
     }

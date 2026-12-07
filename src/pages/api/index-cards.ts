@@ -21,6 +21,7 @@ export const GET: APIRoute = async ({ cookies }) => {
 
   const userMap = new Map<string, IUser>();
   for (const u of users) userMap.set(String(u._id), u);
+  const catalogById = new Map(cards.map((card) => [String(card._id), card]));
 
   const clanTagMap = new Map<string, string>();
   for (const c of clans) {
@@ -36,7 +37,10 @@ export const GET: APIRoute = async ({ cookies }) => {
   >();
 
   for (const uc of userCards) {
-    const cid = String(uc.cardId);
+    const ownedCard = catalogById.get(String(uc.cardId));
+    if (!ownedCard) continue;
+    const isAbnormal = ownedCard.cardType === 'abnormal' || uc.variant === 'abnormal';
+    const cid = isAbnormal && ownedCard.parentCardId ? String(ownedCard.parentCardId) : String(ownedCard._id);
     const oid = String(uc.ownerId);
     let cardOwners = ownershipByCard.get(cid);
     if (!cardOwners) {
@@ -45,13 +49,14 @@ export const GET: APIRoute = async ({ cookies }) => {
     }
     const prev = cardOwners.get(oid) || { totalCopies: 0, holoCopies: 0, invertedCopies: 0, abnormalCopies: 0 };
     prev.totalCopies += 1;
-    if (uc.isHolographic) prev.holoCopies += 1;
-    if (uc.variant === 'inverted') prev.invertedCopies += 1;
-    if (uc.variant === 'abnormal') prev.abnormalCopies += 1;
+    if (uc.isHolographic || isAbnormal) prev.holoCopies += 1;
+    if (!isAbnormal && uc.variant === 'inverted') prev.invertedCopies += 1;
+    if (isAbnormal) prev.abnormalCopies += 1;
     cardOwners.set(oid, prev);
   }
 
   const indexCards = cards
+    .filter((card) => card.cardType !== 'abnormal')
     .map((c) => {
       const cid = String(c._id);
       const ownersMap = ownershipByCard.get(cid);

@@ -11,7 +11,7 @@ export const GET: APIRoute = async () => {
 
   const [users, userCards, clans] = await Promise.all([
     User.find(),
-    UserCard.find().populate('cardId'),
+    UserCard.find().populate({ path: 'cardId', populate: { path: 'parentCardId', select: '_id' } }),
     Clan.find(),
   ]);
 
@@ -74,8 +74,10 @@ export const GET: APIRoute = async () => {
 
     st.totalValue += uc.value || 0;
     st.cardCount += 1;
-    st.uniqueCardIds.add(String(card._id));
-    if (uc.isHolographic) st.holoCount += 1;
+    const abnormal = card.cardType === 'abnormal' || uc.variant === 'abnormal';
+    const baseId = abnormal ? (card.parentCardId as any)?._id || card.parentCardId : card._id;
+    st.uniqueCardIds.add(String(baseId));
+    if (uc.isHolographic || abnormal) st.holoCount += 1;
     if (card.cardClass === 'Apex') st.apexCount += 1;
 
     const owner = userMap.get(ownerId);
@@ -87,7 +89,7 @@ export const GET: APIRoute = async () => {
         category: card.category,
         categories: card.categories?.length ? card.categories : [card.category],
         cardClass: card.cardClass,
-        isHolographic: uc.isHolographic,
+        isHolographic: uc.isHolographic || abnormal,
         value: uc.value,
         ownerId,
         ownerName: owner.username,

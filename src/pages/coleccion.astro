@@ -166,14 +166,18 @@ const requestedUserId = Astro.url.searchParams.get('userId') || '';
       const holo = document.getElementById('filter-holo').value;
       const sort = document.getElementById('filter-sort').value;
       const copiesByCard = new Map();
-      allItems.forEach((item) => copiesByCard.set(item.cardId, (copiesByCard.get(item.cardId) || 0) + 1));
+      allItems.forEach((item) => {
+        const stackId = item.stackCardId || item.cardId;
+        copiesByCard.set(stackId, (copiesByCard.get(stackId) || 0) + 1);
+      });
 
       let filtered = allItems.filter((item) => {
-        if (search && !item.name.toLowerCase().includes(search)) return false;
-        if (cat && !(item.categories || [item.category]).includes(cat)) return false;
-        if (cls && item.cardClass !== cls) return false;
-        if (holo === 'duplicates' && (copiesByCard.get(item.cardId) || 0) < 2) return false;
-        if (holo === 'holo' && !item.isHolographic) return false;
+        const stackId = item.stackCardId || item.cardId;
+        if (search && !item.name.toLowerCase().includes(search) && !(item.stackName || '').toLowerCase().includes(search)) return false;
+        if (cat && !(item.stackCategories || item.categories || [item.category]).includes(cat)) return false;
+        if (cls && (item.stackCardClass || item.cardClass) !== cls) return false;
+        if (holo === 'duplicates' && (copiesByCard.get(stackId) || 0) < 2) return false;
+        if (holo === 'holo' && !item.isHolographic && item.variant !== 'abnormal') return false;
         if (holo === 'inverted' && item.variant !== 'inverted') return false;
         if (holo === 'abnormal' && item.variant !== 'abnormal') return false;
         if (holo === 'normal' && (item.isHolographic || item.variant === 'inverted' || item.variant === 'abnormal')) return false;
@@ -188,9 +192,9 @@ const requestedUserId = Astro.url.searchParams.get('userId') || '';
       });
 
       const totalVal = filtered.reduce((s, i) => s + i.value, 0);
-      const holoCount = filtered.filter((i) => i.isHolographic).length;
+      const holoCount = filtered.filter((i) => i.isHolographic || i.variant === 'abnormal').length;
       statsEl.innerHTML = `
-        <span>Pilas mostradas: <strong style="color:var(--text);">${new Set(filtered.map((item) => item.cardId)).size}</strong></span>
+        <span>Pilas mostradas: <strong style="color:var(--text);">${new Set(filtered.map((item) => item.stackCardId || item.cardId)).size}</strong></span>
         <span>Copias mostradas: <strong style="color:var(--text);">${filtered.length}</strong></span>
         <span>Valor total: <strong style="color:var(--text);">${totalVal}</strong></span>
         <span>Holográficas: <strong style="color:var(--text);">${holoCount}</strong></span>
@@ -205,16 +209,29 @@ const requestedUserId = Astro.url.searchParams.get('userId') || '';
 
       const grouped = new Map();
       filtered.forEach((item) => {
-        const group = grouped.get(item.cardId) || [];
+        const stackId = item.stackCardId || item.cardId;
+        const group = grouped.get(stackId) || [];
         group.push(item);
-        grouped.set(item.cardId, group);
+        grouped.set(stackId, group);
       });
       visibleStacks = grouped;
       const orderedGroups = [...grouped.entries()].map(([cardId, copies]) => {
         const variantRank = (item) => item.variant === 'abnormal' ? 3 : item.variant === 'inverted' ? 2 : 1;
-        copies.sort((a, b) => Number(b.isHolographic) - Number(a.isHolographic)
+        copies.sort((a, b) => Number(b.isHolographic || b.variant === 'abnormal') - Number(a.isHolographic || a.variant === 'abnormal')
           || variantRank(b) - variantRank(a) || b.value - a.value);
-        return { cardId, copies, card: copies[0] };
+        const representative = copies[0];
+        const card = {
+          ...representative,
+          name: representative.stackName || representative.name,
+          description: representative.stackDescription ?? representative.description,
+          imageUrl: representative.stackImageUrl || representative.imageUrl,
+          category: representative.stackCategory || representative.category,
+          categories: representative.stackCategories || representative.categories,
+          cardClass: representative.stackCardClass || representative.cardClass,
+          isHolographic: representative.isHolographic,
+          variant: representative.variant,
+        };
+        return { cardId, copies, card };
       });
 
       orderedGroups.forEach(({ cardId, copies, card }) => {
@@ -223,7 +240,7 @@ const requestedUserId = Astro.url.searchParams.get('userId') || '';
         el.classList.add('collection-stack-card');
         el.style.cursor = 'pointer';
         el.setAttribute('data-class', card.cardClass);
-        el.setAttribute('data-holo', card.isHolographic ? 'true' : 'false');
+        el.setAttribute('data-holo', card.isHolographic || card.variant === 'abnormal' ? 'true' : 'false');
         if (card.variant === 'inverted') el.style.filter = 'invert(1)';
         el.dataset.cardId = cardId;
         el.tabIndex = 0;
@@ -231,7 +248,7 @@ const requestedUserId = Astro.url.searchParams.get('userId') || '';
         el.setAttribute('aria-label', `Abrir ${copies.length} copias de ${card.name}`);
         el.innerHTML = `
           <div class="card-art-wrap">
-            <img src="${card.imageUrl}" alt="${card.name}" loading="lazy" style="${card.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" />
+            <img src="${card.imageUrl}" alt="${card.name}" loading="lazy" style="${card.variant === 'inverted' ? 'filter:invert(1)' : ''}" />
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:0.35rem;">
             <strong style="font-size:0.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${card.name}</strong>
@@ -258,7 +275,7 @@ const requestedUserId = Astro.url.searchParams.get('userId') || '';
       const el = document.createElement('article');
       el.className = 'card-shell';
       el.setAttribute('data-class', card.cardClass);
-      el.setAttribute('data-holo', card.isHolographic ? 'true' : 'false');
+      el.setAttribute('data-holo', card.isHolographic || card.variant === 'abnormal' ? 'true' : 'false');
       if (card.variant === 'inverted') el.style.filter = 'invert(1)';
       el.innerHTML = `<div class="card-art-wrap"><img src="${card.imageUrl}" alt="${card.name}" loading="lazy" style="${card.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" /></div>
         <strong>${card.name}</strong><div style="display:flex;gap:.35rem;flex-wrap:wrap"><span class="badge">${card.cardClass}</span><span class="badge">${card.isHolographic ? '✦ Holo' : card.variant === 'inverted' ? 'Invertida' : card.variant === 'abnormal' ? 'Anormal' : 'Normal'}</span></div>
@@ -271,7 +288,7 @@ const requestedUserId = Astro.url.searchParams.get('userId') || '';
       if (!stack) return;
       const copies = visibleStacks.get(stack.dataset.cardId) || [];
       if (!copies.length) return;
-      document.getElementById('collection-stack-title').textContent = `${copies[0].name} · ${copies.length} cartas`;
+      document.getElementById('collection-stack-title').textContent = `${copies[0].stackName || copies[0].name} · ${copies.length} cartas`;
       stackCards.innerHTML = '';
       copies.forEach((copy) => stackCards.appendChild(renderStackCopy(copy)));
       stackModal.classList.add('open');

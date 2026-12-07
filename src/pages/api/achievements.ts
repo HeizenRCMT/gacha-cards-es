@@ -25,12 +25,22 @@ export const GET: APIRoute = async ({ cookies }) => {
   await connectDB();
   const user = await User.findById(sessionUser._id);
   const [cards, catalog, friendships, clans, allCards, allUsers] = await Promise.all([
-    UserCard.find({ ownerId: sessionUser._id }).populate('cardId'), Card.find().select('_id'),
+    UserCard.find({ ownerId: sessionUser._id }).populate({ path: 'cardId', populate: { path: 'parentCardId', select: '_id' } }),
+    Card.find({ cardType: { $ne: 'abnormal' } }).select('_id'),
     Friendship.countDocuments({ status: 'accepted', $or: [{ requesterId: sessionUser._id }, { recipientId: sessionUser._id }] }),
     Clan.countDocuments({ 'members.userId': sessionUser._id }), UserCard.find().select('ownerId value'), User.find().select('_id'),
   ]);
   const classes = new Set(cards.map((c) => (c.cardId as any)?.cardClass).filter(Boolean));
-  const idsFor = (variant: string) => new Set(cards.filter((c) => variant === 'holo' ? c.isHolographic : c.variant === variant).map((c) => String((c.cardId as any)?._id)).filter(Boolean));
+  const idsFor = (variant: string) => new Set(cards.filter((c) => {
+    const card = c.cardId as any;
+    const abnormal = card?.cardType === 'abnormal' || c.variant === 'abnormal';
+    return variant === 'holo' ? c.isHolographic || abnormal : variant === 'abnormal' ? abnormal : !abnormal && c.variant === variant;
+  }).map((c) => {
+    const card = c.cardId as any;
+    const abnormal = card?.cardType === 'abnormal' || c.variant === 'abnormal';
+    const id = abnormal ? card?.parentCardId?._id || card?.parentCardId : card?._id;
+    return id ? String(id) : '';
+  }).filter(Boolean));
   const ownsEvery = (set: Set<string>) => catalog.length > 0 && catalog.every((c) => set.has(String(c._id)));
   const scores = new Map<string, number>();
   const counts = new Map<string, number>();

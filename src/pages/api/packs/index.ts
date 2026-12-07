@@ -7,11 +7,12 @@ export const GET: APIRoute = async () => {
   await connectDB();
   const [packs, cards] = await Promise.all([
     Pack.find({ isActive: true }).sort({ createdAt: 1 }),
-    Card.find().select('category categories cardClass'),
+    Card.find().select('cardType category categories cardClass'),
   ]);
 
   const enriched = packs.map((p) => {
     const availableCards = cards.filter((card) => {
+      if (card.cardType === 'abnormal') return false;
       const categories = card.categories?.length ? card.categories : [card.category];
       return categories.some((category) => p.categories.includes(category));
     }).length;
