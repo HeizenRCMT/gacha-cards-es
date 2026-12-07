@@ -9,6 +9,7 @@ import {
 
 const PACK_COLORS: Record<CardCategory, string> = {
   Persona: '#e5e7eb',
+  Momentos: '#fb7185',
   Bots: '#60a5fa',
   Juegos: '#c084fc',
   Muertos: '#9ca3af',
@@ -55,8 +56,7 @@ export async function ensureSeeded(): Promise<void> {
     const mixedPack = {
       name: 'Sobre Mixto Universal',
       slug: 'pack-mixto',
-      description:
-        'Incluye las 7 categorías combinadas. Recibe 5 cartas aleatorias de todo el catálogo.',
+      description: `Incluye las ${CARD_CATEGORIES.length} categorías combinadas. Recibe 5 cartas aleatorias de todo el catálogo.`,
       categories: [...CARD_CATEGORIES],
       cardsPerPack: 5,
       cost: 1,
@@ -67,6 +67,32 @@ export async function ensureSeeded(): Promise<void> {
 
     await Pack.insertMany([mixedPack, ...categoryPacks]);
   }
+
+  // Add the new category pack to existing databases without replacing custom packs.
+  await Pack.updateOne(
+    { slug: 'pack-mixto' },
+    {
+      $addToSet: { categories: 'Momentos' },
+      $set: { description: `Incluye las ${CARD_CATEGORIES.length} categorías combinadas. Recibe 5 cartas aleatorias de todo el catálogo.` },
+    }
+  );
+  await Pack.updateOne(
+    { slug: 'pack-momentos' },
+    {
+      $setOnInsert: {
+        name: 'Pack Momentos',
+        slug: 'pack-momentos',
+        description: `${CATEGORY_DESCRIPTIONS.Momentos} Contiene 5 cartas de categoría Momentos.`,
+        categories: ['Momentos'],
+        cardsPerPack: 5,
+        cost: 1,
+        holoChance: 0.14,
+        accentColor: PACK_COLORS.Momentos,
+        isActive: true,
+      },
+    },
+    { upsert: true }
+  );
 
   const settings = await AwardSettings.findOne({ key: 'main' });
   if (!settings) {

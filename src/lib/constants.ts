@@ -1,5 +1,6 @@
 export const CARD_CATEGORIES = [
   'Persona',
+  'Momentos',
   'Bots',
   'Juegos',
   'Muertos',
@@ -124,6 +125,7 @@ export function computeRarenessScore(cardClass: CardClass, isHolographic: boolea
 
 export const CATEGORY_DESCRIPTIONS: Record<CardCategory, string> = {
   Persona: 'Personas icónicas, miembros y leyendas.',
+  Momentos: 'Escenas, recuerdos y acontecimientos destacados.',
   Bots: 'Bots automáticos, utilidades y entidades digitales.',
   Juegos: 'Personajes, momentos y reliquias de videojuegos.',
   Muertos: 'Cartas caídas, olvidadas o del más allá.',
