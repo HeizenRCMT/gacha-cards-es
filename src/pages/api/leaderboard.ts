@@ -5,13 +5,14 @@ import { UserCard } from '../../models/UserCard';
 import { Clan } from '../../models/Clan';
 import { serializeUser } from '../../lib/auth';
 import type { ICard } from '../../models/Card';
+import { CARD_CATEGORIES } from '../../lib/constants';
 
 export const GET: APIRoute = async () => {
   await connectDB();
 
   const [users, userCards, clans] = await Promise.all([
     User.find(),
-    UserCard.find().populate({ path: 'cardId', populate: { path: 'parentCardId', select: '_id' } }),
+    UserCard.find().populate({ path: 'cardId', populate: { path: 'parentCardId', select: '_id name category categories cardClass baseValue' } }),
     Clan.find(),
   ]);
 
@@ -34,6 +35,7 @@ export const GET: APIRoute = async () => {
       uniqueCardIds: Set<string>;
       holoCount: number;
       apexCount: number;
+      categories: Map<string, { totalValue: number; cardCount: number; uniqueCardIds: Set<string> }>;
     }
   >();
 
@@ -68,6 +70,7 @@ export const GET: APIRoute = async () => {
         uniqueCardIds: new Set<string>(),
         holoCount: 0,
         apexCount: 0,
+        categories: new Map(),
       };
       playerStats.set(ownerId, st);
     }
@@ -75,10 +78,25 @@ export const GET: APIRoute = async () => {
     st.totalValue += uc.value || 0;
     st.cardCount += 1;
     const abnormal = card.cardType === 'abnormal' || uc.variant === 'abnormal';
-    const baseId = abnormal ? (card.parentCardId as any)?._id || card.parentCardId : card._id;
+    const parent = card.parentCardId as unknown as ICard | null;
+    const baseCard = abnormal && parent && typeof parent === 'object' && 'name' in parent ? parent : card;
+    const baseId = baseCard._id;
     st.uniqueCardIds.add(String(baseId));
     if (uc.isHolographic || abnormal) st.holoCount += 1;
-    if (card.cardClass === 'Apex') st.apexCount += 1;
+    if (baseCard.cardClass === 'Apex') st.apexCount += 1;
+
+    const categories = baseCard.categories?.length ? baseCard.categories : [baseCard.category];
+    for (const category of categories) {
+      if (!CARD_CATEGORIES.includes(category)) continue;
+      let categoryStats = st.categories.get(category);
+      if (!categoryStats) {
+        categoryStats = { totalValue: 0, cardCount: 0, uniqueCardIds: new Set<string>() };
+        st.categories.set(category, categoryStats);
+      }
+      categoryStats.totalValue += uc.value || 0;
+      categoryStats.cardCount += 1;
+      categoryStats.uniqueCardIds.add(String(baseId));
+    }
 
     const owner = userMap.get(ownerId);
     if (owner) {
@@ -86,9 +104,9 @@ export const GET: APIRoute = async () => {
         userCardId: String(uc._id),
         name: card.name,
         imageUrl: card.imageUrl,
-        category: card.category,
-        categories: card.categories?.length ? card.categories : [card.category],
-        cardClass: card.cardClass,
+        category: baseCard.category,
+        categories,
+        cardClass: baseCard.cardClass,
         isHolographic: uc.isHolographic || abnormal,
         value: uc.value,
         ownerId,
@@ -112,6 +130,11 @@ export const GET: APIRoute = async () => {
       uniqueCount: st?.uniqueCardIds.size || 0,
       holoCount: st?.holoCount || 0,
       apexCount: st?.apexCount || 0,
+      categoryStats: Object.fromEntries([...(st?.categories || new Map())].map(([category, stats]) => [category, {
+        totalValue: stats.totalValue,
+        cardCount: stats.cardCount,
+        uniqueCount: stats.uniqueCardIds.size,
+      }])),
     };
   });
 

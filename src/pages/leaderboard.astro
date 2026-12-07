@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { CARD_CATEGORIES } from '../lib/constants';
 ---
 
 <Layout title="Leaderboard — SaboteadoresOG (Official Gacha)">
@@ -7,7 +8,7 @@ import Layout from '../layouts/Layout.astro';
     <div>
       <h1 style="margin: 0; font-size: 1.65rem;">Leaderboard</h1>
       <p style="margin: 0.25rem 0 0 0; color: var(--text-muted); font-size: 0.9rem;">
-        Clasificación oficial de jugadores, clanes y cartas más valiosas de SaboteadoresOG.
+        Clasificación oficial de jugadores, categorías, clanes y cartas más valiosas de SaboteadoresOG.
       </p>
     </div>
 
@@ -15,7 +16,24 @@ import Layout from '../layouts/Layout.astro';
       <button type="button" class="glow-btn glow-btn-primary lb-tab" data-tab="value">Por Valor</button>
       <button type="button" class="glow-btn lb-tab" data-tab="cards">Por Cartas</button>
       <button type="button" class="glow-btn lb-tab" data-tab="clans">Clanes</button>
+      <button type="button" class="glow-btn lb-tab" data-tab="categories">Por Categoría</button>
       <button type="button" class="glow-btn lb-tab" data-tab="pulls">Top Cartas</button>
+    </div>
+  </div>
+
+  <div id="lb-category-controls" class="panel" style="display:none;align-items:end;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem;">
+    <div>
+      <label class="label" for="lb-category">Categoría</label>
+      <select id="lb-category" class="select">
+        {CARD_CATEGORIES.map((category) => <option value={category}>{category}</option>)}
+      </select>
+    </div>
+    <div>
+      <span class="label">Clasificar por</span>
+      <div style="display:flex;gap:.4rem;">
+        <button type="button" class="glow-btn glow-btn-primary lb-category-sort" data-sort="value">Valor</button>
+        <button type="button" class="glow-btn lb-category-sort" data-sort="cards">Cartas</button>
+      </div>
     </div>
   </div>
 
@@ -26,7 +44,18 @@ import Layout from '../layouts/Layout.astro';
   (function () {
     let data = null;
     let currentTab = 'value';
+    let categorySort = 'value';
     const root = document.getElementById('lb-content');
+    const categoryControls = document.getElementById('lb-category-controls');
+
+    document.getElementById('lb-category').addEventListener('change', render);
+    document.querySelectorAll('.lb-category-sort').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        categorySort = btn.getAttribute('data-sort') || 'value';
+        document.querySelectorAll('.lb-category-sort').forEach((b) => b.classList.toggle('glow-btn-primary', b === btn));
+        render();
+      });
+    });
 
     document.querySelectorAll('.lb-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -97,10 +126,23 @@ import Layout from '../layouts/Layout.astro';
 
     function render() {
       if (!data) return;
+      categoryControls.style.display = currentTab === 'categories' ? 'flex' : 'none';
       if (currentTab === 'value') {
         root.innerHTML = renderPlayersTable(data.topPlayersByValue || []);
       } else if (currentTab === 'cards') {
         root.innerHTML = renderPlayersTable(data.topPlayersByCards || []);
+      } else if (currentTab === 'categories') {
+        const category = document.getElementById('lb-category').value;
+        const ranked = (data.topPlayersByValue || []).map((player) => {
+          const stats = player.categoryStats?.[category] || { totalValue: 0, cardCount: 0, uniqueCount: 0 };
+          return { ...player, totalValue: stats.totalValue, cardCount: stats.cardCount, uniqueCount: stats.uniqueCount };
+        }).filter((player) => player.cardCount > 0);
+        ranked.sort((a, b) => categorySort === 'value'
+          ? b.totalValue - a.totalValue || b.cardCount - a.cardCount
+          : b.uniqueCount - a.uniqueCount || b.cardCount - a.cardCount || b.totalValue - a.totalValue);
+        root.innerHTML = ranked.length
+          ? renderPlayersTable(ranked)
+          : `<div class="panel" style="color:var(--text-dim);">Aún no hay cartas de ${category} en las colecciones.</div>`;
       } else if (currentTab === 'clans') {
         const clans = data.topClans || [];
         if (!clans.length) {
