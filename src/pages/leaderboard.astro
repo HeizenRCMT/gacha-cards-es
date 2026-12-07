@@ -23,7 +23,6 @@ import { CARD_CATEGORIES } from '../lib/constants';
   <div style="margin-bottom:1rem;max-width:320px;">
     <label class="label" for="lb-category">Filtrar por categoría</label>
     <select id="lb-category" class="select">
-      <option value="">Todas las categorías</option>
         {CARD_CATEGORIES.map((category) => <option value={category}>{category}</option>)}
     </select>
   </div>
@@ -110,20 +109,18 @@ import { CARD_CATEGORIES } from '../lib/constants';
       if (!data) return;
       const category = categorySelect.value;
       if (currentTab === 'value') {
-        const players = category ? getPlayersForCategory(category, 'value') : (data.topPlayersByValue || []);
+        const players = getPlayersForCategory(category, 'value');
         root.innerHTML = renderPlayersTable(players);
       } else if (currentTab === 'cards') {
-        const players = category ? getPlayersForCategory(category, 'cards') : (data.topPlayersByCards || []);
+        const players = getPlayersForCategory(category, 'cards');
         root.innerHTML = renderPlayersTable(players);
       } else if (currentTab === 'clans') {
-        const clans = category
-          ? (data.topClans || []).map((clan) => ({
+        const clans = (data.topClans || []).map((clan) => ({
               ...clan,
               totalValue: clan.categoryStats?.[category]?.totalValue || 0,
               totalCards: clan.categoryStats?.[category]?.cardCount || 0,
             })).filter((clan) => clan.totalCards > 0)
               .sort((a, b) => b.totalValue - a.totalValue || b.totalCards - a.totalCards)
-          : (data.topClans || []);
         if (!clans.length) {
           root.innerHTML = '<div class="panel" style="color:var(--text-dim);">Aún no hay clanes creados.</div>';
           return;
@@ -159,7 +156,7 @@ import { CARD_CATEGORIES } from '../lib/constants';
           </div>
         `;
       } else if (currentTab === 'pulls') {
-        const cards = category ? (data.topCardsByCategory?.[category] || []) : (data.topCards || []);
+        const cards = data.topCardsByCategory?.[category] || [];
         if (!cards.length) {
           root.innerHTML = '<div class="panel" style="color:var(--text-dim);">Aún no hay cartas obtenidas en circulación.</div>';
           return;
