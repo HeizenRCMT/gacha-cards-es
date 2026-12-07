@@ -16,25 +16,16 @@ import { CARD_CATEGORIES } from '../lib/constants';
       <button type="button" class="glow-btn glow-btn-primary lb-tab" data-tab="value">Por Valor</button>
       <button type="button" class="glow-btn lb-tab" data-tab="cards">Por Cartas</button>
       <button type="button" class="glow-btn lb-tab" data-tab="clans">Clanes</button>
-      <button type="button" class="glow-btn lb-tab" data-tab="categories">Por Categoría</button>
       <button type="button" class="glow-btn lb-tab" data-tab="pulls">Top Cartas</button>
     </div>
   </div>
 
-  <div id="lb-category-controls" class="panel" style="display:none;align-items:end;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem;">
-    <div>
-      <label class="label" for="lb-category">Categoría</label>
-      <select id="lb-category" class="select">
+  <div style="margin-bottom:1rem;max-width:320px;">
+    <label class="label" for="lb-category">Filtrar por categoría</label>
+    <select id="lb-category" class="select">
+      <option value="">Todas las categorías</option>
         {CARD_CATEGORIES.map((category) => <option value={category}>{category}</option>)}
-      </select>
-    </div>
-    <div>
-      <span class="label">Clasificar por</span>
-      <div style="display:flex;gap:.4rem;">
-        <button type="button" class="glow-btn glow-btn-primary lb-category-sort" data-sort="value">Valor</button>
-        <button type="button" class="glow-btn lb-category-sort" data-sort="cards">Cartas</button>
-      </div>
-    </div>
+    </select>
   </div>
 
   <div id="lb-content"></div>
@@ -44,18 +35,9 @@ import { CARD_CATEGORIES } from '../lib/constants';
   (function () {
     let data = null;
     let currentTab = 'value';
-    let categorySort = 'value';
     const root = document.getElementById('lb-content');
-    const categoryControls = document.getElementById('lb-category-controls');
-
-    document.getElementById('lb-category').addEventListener('change', render);
-    document.querySelectorAll('.lb-category-sort').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        categorySort = btn.getAttribute('data-sort') || 'value';
-        document.querySelectorAll('.lb-category-sort').forEach((b) => b.classList.toggle('glow-btn-primary', b === btn));
-        render();
-      });
-    });
+    const categorySelect = document.getElementById('lb-category');
+    categorySelect.addEventListener('change', render);
 
     document.querySelectorAll('.lb-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -126,25 +108,22 @@ import { CARD_CATEGORIES } from '../lib/constants';
 
     function render() {
       if (!data) return;
-      categoryControls.style.display = currentTab === 'categories' ? 'flex' : 'none';
+      const category = categorySelect.value;
       if (currentTab === 'value') {
-        root.innerHTML = renderPlayersTable(data.topPlayersByValue || []);
+        const players = category ? getPlayersForCategory(category, 'value') : (data.topPlayersByValue || []);
+        root.innerHTML = renderPlayersTable(players);
       } else if (currentTab === 'cards') {
-        root.innerHTML = renderPlayersTable(data.topPlayersByCards || []);
-      } else if (currentTab === 'categories') {
-        const category = document.getElementById('lb-category').value;
-        const ranked = (data.topPlayersByValue || []).map((player) => {
-          const stats = player.categoryStats?.[category] || { totalValue: 0, cardCount: 0, uniqueCount: 0 };
-          return { ...player, totalValue: stats.totalValue, cardCount: stats.cardCount, uniqueCount: stats.uniqueCount };
-        }).filter((player) => player.cardCount > 0);
-        ranked.sort((a, b) => categorySort === 'value'
-          ? b.totalValue - a.totalValue || b.cardCount - a.cardCount
-          : b.uniqueCount - a.uniqueCount || b.cardCount - a.cardCount || b.totalValue - a.totalValue);
-        root.innerHTML = ranked.length
-          ? renderPlayersTable(ranked)
-          : `<div class="panel" style="color:var(--text-dim);">Aún no hay cartas de ${category} en las colecciones.</div>`;
+        const players = category ? getPlayersForCategory(category, 'cards') : (data.topPlayersByCards || []);
+        root.innerHTML = renderPlayersTable(players);
       } else if (currentTab === 'clans') {
-        const clans = data.topClans || [];
+        const clans = category
+          ? (data.topClans || []).map((clan) => ({
+              ...clan,
+              totalValue: clan.categoryStats?.[category]?.totalValue || 0,
+              totalCards: clan.categoryStats?.[category]?.cardCount || 0,
+            })).filter((clan) => clan.totalCards > 0)
+              .sort((a, b) => b.totalValue - a.totalValue || b.totalCards - a.totalCards)
+          : (data.topClans || []);
         if (!clans.length) {
           root.innerHTML = '<div class="panel" style="color:var(--text-dim);">Aún no hay clanes creados.</div>';
           return;
@@ -180,7 +159,7 @@ import { CARD_CATEGORIES } from '../lib/constants';
           </div>
         `;
       } else if (currentTab === 'pulls') {
-        const cards = data.topCards || [];
+        const cards = category ? (data.topCardsByCategory?.[category] || []) : (data.topCards || []);
         if (!cards.length) {
           root.innerHTML = '<div class="panel" style="color:var(--text-dim);">Aún no hay cartas obtenidas en circulación.</div>';
           return;
@@ -210,6 +189,17 @@ import { CARD_CATEGORIES } from '../lib/constants';
           </div>
         `;
       }
+    }
+
+    function getPlayersForCategory(category, sortBy) {
+      const players = (data.topPlayersByValue || []).map((player) => {
+        const stats = player.categoryStats?.[category] || { totalValue: 0, cardCount: 0, uniqueCount: 0, holoCount: 0, apexCount: 0 };
+        return { ...player, totalValue: stats.totalValue, cardCount: stats.cardCount, uniqueCount: stats.uniqueCount, holoCount: stats.holoCount, apexCount: stats.apexCount };
+      }).filter((player) => player.cardCount > 0);
+      players.sort((a, b) => sortBy === 'value'
+        ? b.totalValue - a.totalValue || b.cardCount - a.cardCount
+        : b.uniqueCount - a.uniqueCount || b.cardCount - a.cardCount || b.totalValue - a.totalValue);
+      return players;
     }
 
     async function load() {

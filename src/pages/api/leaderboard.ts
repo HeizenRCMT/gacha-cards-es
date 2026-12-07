@@ -35,7 +35,7 @@ export const GET: APIRoute = async () => {
       uniqueCardIds: Set<string>;
       holoCount: number;
       apexCount: number;
-      categories: Map<string, { totalValue: number; cardCount: number; uniqueCardIds: Set<string> }>;
+      categories: Map<string, { totalValue: number; cardCount: number; uniqueCardIds: Set<string>; holoCount: number; apexCount: number }>;
     }
   >();
 
@@ -90,12 +90,14 @@ export const GET: APIRoute = async () => {
       if (!CARD_CATEGORIES.includes(category)) continue;
       let categoryStats = st.categories.get(category);
       if (!categoryStats) {
-        categoryStats = { totalValue: 0, cardCount: 0, uniqueCardIds: new Set<string>() };
+        categoryStats = { totalValue: 0, cardCount: 0, uniqueCardIds: new Set<string>(), holoCount: 0, apexCount: 0 };
         st.categories.set(category, categoryStats);
       }
       categoryStats.totalValue += uc.value || 0;
       categoryStats.cardCount += 1;
       categoryStats.uniqueCardIds.add(String(baseId));
+      if (uc.isHolographic || abnormal) categoryStats.holoCount += 1;
+      if (baseCard.cardClass === 'Apex') categoryStats.apexCount += 1;
     }
 
     const owner = userMap.get(ownerId);
@@ -134,6 +136,8 @@ export const GET: APIRoute = async () => {
         totalValue: stats.totalValue,
         cardCount: stats.cardCount,
         uniqueCount: stats.uniqueCardIds.size,
+        holoCount: stats.holoCount,
+        apexCount: stats.apexCount,
       }])),
     };
   });
@@ -149,11 +153,18 @@ export const GET: APIRoute = async () => {
     .map((c) => {
       let totalValue = 0;
       let totalCards = 0;
+      const categoryStats = new Map<string, { totalValue: number; cardCount: number }>();
       for (const m of c.members) {
         const st = playerStats.get(String(m.userId));
         if (st) {
           totalValue += st.totalValue;
           totalCards += st.cardCount;
+          for (const [category, stats] of st.categories) {
+            const clanStats = categoryStats.get(category) || { totalValue: 0, cardCount: 0 };
+            clanStats.totalValue += stats.totalValue;
+            clanStats.cardCount += stats.cardCount;
+            categoryStats.set(category, clanStats);
+          }
         }
       }
       return {
@@ -164,11 +175,16 @@ export const GET: APIRoute = async () => {
         memberCount: c.members.length,
         totalValue,
         totalCards,
+        categoryStats: Object.fromEntries(categoryStats),
       };
     })
     .sort((a, b) => b.totalValue - a.totalValue || b.memberCount - a.memberCount);
 
   topPulls.sort((a, b) => b.value - a.value);
+  const topCardsByCategory = Object.fromEntries(CARD_CATEGORIES.map((category) => [
+    category,
+    topPulls.filter((card) => card.categories.includes(category)).slice(0, 24),
+  ]));
 
   return new Response(
     JSON.stringify({
@@ -176,6 +192,7 @@ export const GET: APIRoute = async () => {
       topPlayersByCards,
       topClans,
       topCards: topPulls.slice(0, 24),
+      topCardsByCategory,
     }),
     { status: 200, headers: { 'Content-Type': 'application/json' } }
   );
