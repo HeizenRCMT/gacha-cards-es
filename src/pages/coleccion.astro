@@ -241,14 +241,13 @@ const requestedUserId = Astro.url.searchParams.get('userId') || '';
         el.style.cursor = 'pointer';
         el.setAttribute('data-class', card.cardClass);
         el.setAttribute('data-holo', card.isHolographic || card.variant === 'abnormal' ? 'true' : 'false');
-        if (card.variant === 'inverted') el.style.filter = 'invert(1)';
         el.dataset.cardId = cardId;
         el.tabIndex = 0;
         el.setAttribute('role', 'button');
         el.setAttribute('aria-label', `Abrir ${copies.length} copias de ${card.name}`);
         el.innerHTML = `
           <div class="card-art-wrap">
-            <img src="${card.imageUrl}" alt="${card.name}" loading="lazy" style="${card.variant === 'inverted' ? 'filter:invert(1)' : ''}" />
+            <img src="${card.variant === 'abnormal' ? (card.stackImageUrl || card.imageUrl) : card.imageUrl}" alt="${card.name}" loading="lazy" style="${card.variant === 'inverted' ? 'filter:invert(1)' : card.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" />
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:0.35rem;">
             <strong style="font-size:0.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${card.name}</strong>
@@ -263,7 +262,7 @@ const requestedUserId = Astro.url.searchParams.get('userId') || '';
           </p>
           <div style="font-size:0.78rem; color:var(--text-muted); display:flex; justify-content:space-between; border-top:1px solid var(--border); padding-top:0.45rem;">
             <span>Valor: <strong style="color:var(--text);">${card.value}</strong></span>
-          <span>${card.isHolographic ? '✦ Holo · ' : ''}${card.variant === 'inverted' ? 'Invertida' : card.variant === 'abnormal' ? 'Anormal' : 'Normal'}</span>
+          <span style="display:flex;gap:.25rem;align-items:center;">${card.isHolographic ? '<span class="badge">✦ Holo</span>' : ''}${card.variant === 'inverted' ? '<span class="badge">Invertida</span>' : card.variant === 'abnormal' ? '<span class="badge">Anormal</span>' : ''}</span>
           </div>
           <span style="font-size:.7rem;color:var(--text-dim);">Toca para ver todas las copias</span>
         `;
@@ -276,9 +275,8 @@ const requestedUserId = Astro.url.searchParams.get('userId') || '';
       el.className = 'card-shell';
       el.setAttribute('data-class', card.cardClass);
       el.setAttribute('data-holo', card.isHolographic || card.variant === 'abnormal' ? 'true' : 'false');
-      if (card.variant === 'inverted') el.style.filter = 'invert(1)';
-      el.innerHTML = `<div class="card-art-wrap"><img src="${card.imageUrl}" alt="${card.name}" loading="lazy" style="${card.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" /></div>
-        <strong>${card.name}</strong><div style="display:flex;gap:.35rem;flex-wrap:wrap"><span class="badge">${card.cardClass}</span><span class="badge">${card.isHolographic ? '✦ Holo' : card.variant === 'inverted' ? 'Invertida' : card.variant === 'abnormal' ? 'Anormal' : 'Normal'}</span></div>
+      el.innerHTML = `<div class="card-art-wrap"><img src="${card.imageUrl}" alt="${card.name}" loading="lazy" style="${card.variant === 'inverted' ? 'filter:invert(1)' : card.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" /></div>
+        <strong>${card.name}</strong><div style="display:flex;gap:.35rem;flex-wrap:wrap"><span class="badge">${card.cardClass}</span>${card.isHolographic ? '<span class="badge">✦ Holo</span>' : ''}${card.variant === 'inverted' ? '<span class="badge">Invertida</span>' : card.variant === 'abnormal' ? '<span class="badge">Anormal</span>' : ''}</div>
         <div style="font-size:.78rem;color:var(--text-muted)">Valor: <strong>${card.value}</strong></div><div style="font-size:.72rem;color:var(--text-dim)">${new Date(card.obtainedAt).toLocaleString()}</div>`;
       return el;
     }

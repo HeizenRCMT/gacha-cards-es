@@ -3,6 +3,7 @@ import { getCurrentUser } from '../../../../lib/auth';
 import { connectDB } from '../../../../lib/db';
 import { Trade } from '../../../../models/Trade';
 import { UserCard } from '../../../../models/UserCard';
+import { notifyUser } from '../../../../lib/notifications';
 
 export const POST: APIRoute = async ({ params, request, cookies }) => {
   const user = await getCurrentUser(cookies);
@@ -76,6 +77,7 @@ export const POST: APIRoute = async ({ params, request, cookies }) => {
         at: new Date(),
       });
       await trade.save();
+      await notifyUser(otherUserId, 'trade', `${user.username} canceló una oferta de intercambio.`, '/intercambios', user._id);
 
       return new Response(JSON.stringify({ status: trade.status }), {
         status: 200,
@@ -104,6 +106,7 @@ export const POST: APIRoute = async ({ params, request, cookies }) => {
         at: new Date(),
       });
       await trade.save();
+      await notifyUser(trade.initiatorId, 'trade', `${user.username} rechazó tu oferta de intercambio.`, '/intercambios', user._id);
 
       return new Response(JSON.stringify({ status: trade.status }), {
         status: 200,
@@ -157,6 +160,7 @@ export const POST: APIRoute = async ({ params, request, cookies }) => {
         at: new Date(),
       });
       await trade.save();
+      await notifyUser(otherUserId, 'trade', `${user.username} te envió una contraoferta.`, '/intercambios', user._id);
 
       return new Response(JSON.stringify({ status: trade.status, counterCount: trade.counterCount }), {
         status: 200,
@@ -207,6 +211,7 @@ export const POST: APIRoute = async ({ params, request, cookies }) => {
         at: new Date(),
       });
       await trade.save();
+      await notifyUser(otherUserId, 'trade', `${user.username} aceptó el intercambio.`, '/intercambios', user._id);
 
       // Auto-cancel conflicting pending trades involving any transferred card
       const allTransferredIds = [...trade.initiatorCards, ...trade.recipientCards];

@@ -5,6 +5,7 @@ import { Friendship } from '../../../models/Friendship';
 import { User } from '../../../models/User';
 import { UserCard } from '../../../models/UserCard';
 import { Clan } from '../../../models/Clan';
+import { notifyUser } from '../../../lib/notifications';
 
 export const GET: APIRoute = async ({ cookies }) => {
   const user = await getCurrentUser(cookies);
@@ -144,6 +145,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         if (existing.status === 'pending' && String(existing.recipientId) === myId) {
           existing.status = 'accepted';
           await existing.save();
+          await notifyUser(existing.requesterId, 'friend', `${user.username} aceptó tu solicitud de amistad.`, '/amigos', user._id);
           return new Response(JSON.stringify({ status: 'accepted' }), {
             status: 200,
             headers: { 'Content-Type': 'application/json' },
@@ -159,6 +161,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         existing.recipientId = target._id;
         existing.status = 'pending';
         await existing.save();
+        await notifyUser(target._id, 'friend', `${user.username} te envió una solicitud de amistad.`, '/amigos', user._id);
         return new Response(JSON.stringify({ status: 'pending' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -170,6 +173,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         recipientId: target._id,
         status: 'pending',
       });
+      await notifyUser(target._id, 'friend', `${user.username} te envió una solicitud de amistad.`, '/amigos', user._id);
       return new Response(JSON.stringify({ status: 'pending' }), {
         status: 201,
         headers: { 'Content-Type': 'application/json' },
@@ -209,6 +213,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       }
       doc.status = 'accepted';
       await doc.save();
+      await notifyUser(doc.requesterId, 'friend', `${user.username} aceptó tu solicitud de amistad.`, '/amigos', user._id);
       return new Response(JSON.stringify({ status: 'accepted' }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },

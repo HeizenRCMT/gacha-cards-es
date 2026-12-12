@@ -11,6 +11,8 @@ export interface IClan extends Document {
   tag: string;
   description: string;
   accentColor: string;
+  imageUrl: string;
+  bannerUrl: string;
   leaderId: mongoose.Types.ObjectId;
   joinMode: 'open' | 'request';
   members: IClanMember[];
@@ -34,6 +36,8 @@ const ClanSchema = new Schema<IClan>(
     tag: { type: String, required: true, unique: true, uppercase: true, trim: true, maxlength: 6 },
     description: { type: String, default: '', trim: true, maxlength: 240 },
     accentColor: { type: String, default: '#9ca3af' },
+    imageUrl: { type: String, default: '' },
+    bannerUrl: { type: String, default: '' },
     leaderId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     joinMode: { type: String, enum: ['open', 'request'], default: 'open' },
     members: [ClanMemberSchema],
@@ -41,5 +45,7 @@ const ClanSchema = new Schema<IClan>(
   },
   { timestamps: true }
 );
+
+if (mongoose.models.Clan) delete mongoose.models.Clan;
 
 export const Clan: Model<IClan> = mongoose.models.Clan || mongoose.model<IClan>('Clan', ClanSchema);

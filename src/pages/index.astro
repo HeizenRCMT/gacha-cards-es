@@ -107,6 +107,8 @@ const packList = packs.map((p) => ({
     <div id="pack-dots" class="pack-dots"></div>
   </section>
 
+  {user && <section id="home-personal-activity" class="grid-2" style="margin-top:1.25rem;gap:1rem;"><div class="panel"><h2 style="margin:0 0 .75rem;font-size:1.05rem;">Tus pulls raros recientes</h2><div id="home-recent-pulls" style="display:grid;gap:.45rem;color:var(--text-muted);font-size:.84rem;">Cargando…</div></div><div class="panel"><h2 style="margin:0 0 .75rem;font-size:1.05rem;">Tus intercambios recientes</h2><div id="home-recent-trades" style="display:grid;gap:.45rem;color:var(--text-muted);font-size:.84rem;">Cargando…</div></div></section>}
+
   <!-- Pack Opening Reveal Overlay -->
   <div id="pack-reveal-modal" class="modal-backdrop">
     <div class="reveal-stage">
@@ -127,6 +129,7 @@ const packList = packs.map((p) => ({
       </div>
       <div id="reveal-cards-grid" class="reveal-grid" style="display:none;"></div>
       <div id="rare-spotlight" class="rare-spotlight" style="display:none;" aria-live="assertive"></div>
+      <div id="pack-opening-summary" class="panel-soft" style="display:none;margin-top:1rem;text-align:center;"></div>
       <div style="display:flex;justify-content:center;margin-top:1rem;">
         <button type="button" id="animation-exit-btn" class="glow-btn glow-btn-primary" disabled>Abriendo…</button>
       </div>
@@ -291,6 +294,11 @@ const packList = packs.map((p) => ({
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0.9rem;
   }
+  .reveal-grid .card-shell,.rare-spotlight .card-shell { background:#f0f0f0;color:#17181b;animation:revealGlow 1.7s ease-in-out infinite alternate; }
+  .reveal-grid .card-shell[data-class='Apex'],.rare-spotlight .card-shell[data-class='Apex'] { background:linear-gradient(#f0f0f0,#f0f0f0) padding-box,linear-gradient(125deg,#ff4d4d,#fbbf24,#4ade80,#38bdf8,#c084fc,#ff4d4d) border-box; }
+  .reveal-grid .card-shell strong,.rare-spotlight .card-shell strong,.reveal-grid .card-description,.rare-spotlight .card-description { color:#17181b!important; }
+  .reveal-grid .card-shell [style*="color:var(--text)"] { color:#17181b!important; }
+  @keyframes revealGlow { to { filter:brightness(1.06); } }
   @media (max-width: 900px) {
     .center-pack {grid-template-columns:minmax(125px,.65fr) minmax(245px,1.35fr);gap:.45rem;padding:.7rem;}
     .pack-home-right {grid-column:1 / -1;display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:.65rem;}
@@ -350,6 +358,15 @@ const packList = packs.map((p) => ({
 
 <script is:inline>
   (function () {
+    const recentPullsEl = document.getElementById('home-recent-pulls');
+    const recentTradesEl = document.getElementById('home-recent-trades');
+    if (recentPullsEl && recentTradesEl) {
+      fetch('/api/home-activity').then((res) => res.json()).then((data) => {
+        recentPullsEl.innerHTML = (data.pulls || []).map((card) => `<div style="display:flex;align-items:center;gap:.5rem;"><img src="${card.imageUrl}" alt="" style="width:35px;height:44px;object-fit:cover;border-radius:5px;"><span><strong>${card.cardClass}</strong> · ${card.name}${card.isHolographic ? ' · ✦ Holo' : ''}${card.variant === 'inverted' ? ' · Invertida' : card.variant === 'abnormal' ? ' · Anormal' : ''}</span><small style="margin-left:auto;white-space:nowrap;">${new Date(card.obtainedAt).toLocaleDateString()}</small></div>`).join('') || '<span>Aún no has obtenido cartas raras.</span>';
+        const status = { pending:'Pendiente', accepted:'Aceptado', rejected:'Rechazado', cancelled:'Cancelado' };
+        recentTradesEl.innerHTML = (data.trades || []).map((trade) => `<a href="/intercambios" class="panel-soft" style="display:flex;justify-content:space-between;gap:.5rem;text-decoration:none;font-size:.8rem;"><span>${trade.direction} · ${trade.otherName} · ${trade.cardsGiven} ↔ ${trade.cardsReceived} cartas</span><strong>${status[trade.status] || trade.status}</strong></a>`).join('') || '<span>Aún no tienes intercambios recientes.</span>';
+      }).catch(() => { recentPullsEl.textContent = 'No se pudieron cargar tus pulls.'; recentTradesEl.textContent = 'No se pudieron cargar tus intercambios.'; });
+    }
     const packs = window.__PACKS_DATA || [];
     let currentIdx = 0;
 
@@ -364,17 +381,18 @@ const packList = packs.map((p) => ({
     function renderPackCountdown() {
       const countdown = document.getElementById('next-pack-countdown');
       if (!countdown) return;
+      const ring = countdown.closest('.pack-countdown-ring');
       if (!packStatusLoaded) { countdown.textContent = '—'; return; }
       if (currentCharges >= 10) {
         countdown.textContent = 'COMPLETO';
-        countdown.style.setProperty('--pack-progress', '100%');
+        ring?.style.setProperty('--pack-progress', '100%');
         return;
       }
       const seconds = Math.max(0, Math.ceil((nextPackAt - Date.now()) / 1000));
       countdown.textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
       const duration = Number(window.__PACK_REGEN_MS) || 10 * 60 * 1000;
       const progress = Math.max(0, Math.min(100, 100 * (1 - (nextPackAt - Date.now()) / duration)));
-      countdown.style.setProperty('--pack-progress', `${progress}%`);
+      ring?.style.setProperty('--pack-progress', `${progress}%`);
     }
     async function refreshPackStatus() {
       const res = await fetch('/api/packs/status');
@@ -501,6 +519,7 @@ const packList = packs.map((p) => ({
     const revealTitle = document.getElementById('reveal-pack-title');
     const revealGrid = document.getElementById('reveal-cards-grid');
     const rareSpotlight = document.getElementById('rare-spotlight');
+    const openingSummary = document.getElementById('pack-opening-summary');
     const cinematic = document.getElementById('pack-cinematic');
     const cinematicPack = document.getElementById('cinematic-pack');
     const cinematicName = document.getElementById('cinematic-pack-name');
@@ -528,7 +547,7 @@ const packList = packs.map((p) => ({
         <p class="card-description" style="margin:0;font-size:.78rem;">${card.description || ''}</p>
         <div style="font-size:0.78rem; color:var(--text-muted); display:flex; justify-content:space-between;">
           <span>Valor: <strong style="color:var(--text);">${card.value}</strong></span>
-          <span>${card.isHolographic ? '✦ Holo · ' : ''}${card.variant === 'inverted' ? 'Invertida' : card.variant === 'abnormal' ? 'Anormal' : 'Normal'}</span>
+          <span>${card.isHolographic ? '✦ Holo · ' : ''}${card.variant === 'inverted' ? '<span class="badge">Invertida</span>' : card.variant === 'abnormal' ? '<span class="badge">Anormal</span>' : 'Normal'}</span>
         </div>
       `;
       return el;
@@ -538,6 +557,7 @@ const packList = packs.map((p) => ({
       cards = [...cards].sort((a, b) => (b.rarenessScore || 0) - (a.rarenessScore || 0) || b.value - a.value);
       revealTitle.textContent = packName;
       revealGrid.innerHTML = '';
+      openingSummary.style.display = 'none';
       revealGrid.style.display = 'none';
       rareSpotlight.replaceChildren();
       rareSpotlight.style.display = 'none';
@@ -610,8 +630,14 @@ const packList = packs.map((p) => ({
         }
       }
       animationFinished = true;
+      const rarityCounts = cards.reduce((counts, card) => { counts[card.cardClass] = (counts[card.cardClass] || 0) + 1; return counts; }, {});
+      const raritySummary = Object.entries(rarityCounts).map(([rarity, count]) => `${rarity} ×${count}`).join(' · ');
+      const newCards = cards.filter((card) => card.wasNew).length;
+      const bestPull = cards[0];
+      openingSummary.innerHTML = `<strong>Apertura completada · ${openedPacks} ${openedPacks === 1 ? 'sobre' : 'sobres'} · ${cards.length} cartas</strong><div style="margin-top:.4rem;color:var(--text-muted);">Mejor pull: <strong style="color:var(--text);">${bestPull ? `${bestPull.cardClass} · ${bestPull.name}` : '—'}</strong></div><div style="margin-top:.3rem;color:var(--text-muted);">${raritySummary || 'Sin cartas'} · ✦ Holo ${cards.filter((card) => card.isHolographic).length} · Invertidas ${cards.filter((card) => card.variant === 'inverted').length} · Anormales ${cards.filter((card) => card.variant === 'abnormal').length}</div><div style="margin-top:.3rem;color:#4ade80;font-weight:700;">${newCards} cartas nuevas para tu colección</div>`;
+      openingSummary.style.display = 'block';
       animationExitBtn.disabled = false;
-      animationExitBtn.textContent = 'Salir';
+      animationExitBtn.textContent = 'Finalizar';
       animationExitBtn.dataset.sound = 'click';
     }
 

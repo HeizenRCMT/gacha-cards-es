@@ -61,6 +61,7 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
             </div>
           </div>
 
+          <div id="trade-value-summary" class="panel-soft" style="margin-top:.7rem;font-size:.84rem;">Valor que ofreces: 0 · Valor que recibes: 0 · Diferencia: 0</div>
           <div style="display: flex; gap: 0.75rem; margin-top: 1rem; flex-wrap: wrap; align-items: center;">
             <input
               id="trade-note"
@@ -107,6 +108,7 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
                 <div id="counter-rec-picker" class="trade-card-picker"></div>
               </div>
             </div>
+            <div class="panel-soft" style="margin-top:.7rem;font-size:.84rem;">Valor de cartas: <strong id="counter-init-value">0</strong> ↔ <strong id="counter-rec-value">0</strong></div>
             <div style="display: flex; gap: 0.75rem; margin-top: 1rem; flex-wrap: wrap;">
               <input id="counter-note" class="input" style="flex: 1;" placeholder="Mensaje de contraoferta..." />
               <button type="button" id="submit-counter-btn" class="glow-btn glow-btn-primary">
@@ -203,6 +205,11 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
     let partnerInventory = [];
     const selectedMine = new Set();
     const selectedPartner = new Set();
+    function updateTradeValueSummary() {
+      const offered = sumSelected(myInventory, selectedMine);
+      const requested = sumSelected(partnerInventory, selectedPartner);
+      document.getElementById('trade-value-summary').textContent = `Valor que ofreces: ${offered} · Valor que recibes: ${requested} · Diferencia: ${Math.abs(offered - requested)}`;
+    }
 
     const stackModal = document.createElement('div');
     stackModal.className = 'modal-backdrop';
@@ -235,10 +242,9 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
         copyButton.type = 'button';
         copyButton.className = 'mini-pick card-shell trade-stack-copy' + (selectedSet.has(item.userCardId) ? ' selected' : '');
         copyButton.dataset.class = item.cardClass;
-        if (item.variant === 'inverted') copyButton.style.filter = 'invert(1)';
-        copyButton.innerHTML = `<img src="${item.imageUrl}" alt="${item.name}" style="${item.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" />
+        copyButton.innerHTML = `<img src="${item.imageUrl}" alt="${item.name}" style="${item.variant === 'inverted' ? 'filter:invert(1)' : item.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" />
           <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${item.name}</strong>
-          <span style="color:var(--text-muted);font-size:.72rem;">${item.cardClass} · ${item.isHolographic ? '✦ Holo' : item.variant === 'inverted' ? 'Invertida' : item.variant === 'abnormal' ? 'Anormal' : 'Normal'}</span>
+          <span style="color:var(--text-muted);font-size:.72rem;">${item.cardClass} · ${item.isHolographic ? '✦ Holo · ' : ''}${item.variant === 'inverted' ? '<span class="badge">Invertida</span>' : item.variant === 'abnormal' ? '<span class="badge">Anormal</span>' : 'Normal'}</span>
           <span style="color:var(--text-muted);font-size:.72rem;">Valor ${item.value} · ${new Date(item.obtainedAt).toLocaleDateString()}</span>`;
         copyButton.addEventListener('click', () => {
           if (selectedSet.has(item.userCardId)) selectedSet.delete(item.userCardId);
@@ -275,12 +281,11 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
         btn.type = 'button';
         btn.className = 'mini-pick card-shell trade-stack-open' + (selectedCopies ? ' selected' : '');
         btn.dataset.class = representative.stackCardClass || representative.cardClass;
-        if (representative.variant === 'inverted') btn.style.filter = 'invert(1)';
         btn.innerHTML = `
-          <img src="${representative.stackImageUrl || representative.imageUrl}" alt="${representative.stackName || representative.name}" />
+          <img src="${representative.variant === 'abnormal' ? (representative.stackImageUrl || representative.imageUrl) : representative.imageUrl}" alt="${representative.stackName || representative.name}" style="${representative.variant === 'inverted' ? 'filter:invert(1)' : representative.variant === 'abnormal' ? 'filter:grayscale(1) saturate(3) contrast(1.45)' : ''}" />
           <span class="badge trade-stack-count">×${copies.length}</span>
           <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${representative.stackName || representative.name}</strong>
-          <span style="color:var(--text-muted);font-size:.7rem;">${representative.stackCardClass || representative.cardClass}${representative.isHolographic ? ' · ✦ Holo' : representative.variant === 'inverted' ? ' · Invertida' : representative.variant === 'abnormal' ? ' · Anormal' : ''} · ${representative.value}</span>
+          <span style="color:var(--text-muted);font-size:.7rem;">${representative.stackCardClass || representative.cardClass}${representative.isHolographic ? ' · ✦ Holo' : ''}${representative.variant === 'inverted' ? ' · Invertida' : representative.variant === 'abnormal' ? ' · Anormal' : ''} · ${representative.value}</span>
           <span style="color:var(--text-dim);font-size:.68rem;">${selectedCopies ? `${selectedCopies} seleccionadas · ` : ''}Toca para ver copias</span>
         `;
         btn.addEventListener('click', () => openTradeStack(copies, selectedSet, onUpdate, container, items));
@@ -298,7 +303,9 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
 
       myInventory = myInvData.items || [];
       renderPicker(myPicker, myInventory, selectedMine, () => {
-        myCountEl.textContent = `${selectedMine.size} seleccionadas`;
+        const total = myInventory.filter((item) => selectedMine.has(item.userCardId)).reduce((sum, item) => sum + item.value, 0);
+        myCountEl.textContent = `${selectedMine.size} seleccionadas · Valor ${total}`;
+        updateTradeValueSummary();
       });
 
       const others = (usersData.users || []).filter((u) => u.id !== ctx.currentUserId);
@@ -330,8 +337,11 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
       const data = await res.json();
       partnerInventory = data.items || [];
       renderPicker(partnerPicker, partnerInventory, selectedPartner, () => {
-        partnerCountEl.textContent = `${selectedPartner.size} seleccionadas`;
+        const total = partnerInventory.filter((item) => selectedPartner.has(item.userCardId)).reduce((sum, item) => sum + item.value, 0);
+        partnerCountEl.textContent = `${selectedPartner.size} seleccionadas · Valor ${total}`;
+        updateTradeValueSummary();
       });
+      updateTradeValueSummary();
     }
 
     partnerSelect.addEventListener('change', () => loadPartnerInventory(partnerSelect.value));
@@ -365,13 +375,18 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
       selectedMine.clear();
       selectedPartner.clear();
       document.getElementById('trade-note').value = '';
-      myCountEl.textContent = '0 seleccionadas';
-      partnerCountEl.textContent = '0 seleccionadas';
+      myCountEl.textContent = '0 seleccionadas · Valor 0';
+      partnerCountEl.textContent = '0 seleccionadas · Valor 0';
+      updateTradeValueSummary();
       renderPicker(myPicker, myInventory, selectedMine, () => {
-        myCountEl.textContent = `${selectedMine.size} seleccionadas`;
+        const total = myInventory.filter((item) => selectedMine.has(item.userCardId)).reduce((sum, item) => sum + item.value, 0);
+        myCountEl.textContent = `${selectedMine.size} seleccionadas · Valor ${total}`;
+        updateTradeValueSummary();
       });
       renderPicker(partnerPicker, partnerInventory, selectedPartner, () => {
-        partnerCountEl.textContent = `${selectedPartner.size} seleccionadas`;
+        const total = partnerInventory.filter((item) => selectedPartner.has(item.userCardId)).reduce((sum, item) => sum + item.value, 0);
+        partnerCountEl.textContent = `${selectedPartner.size} seleccionadas · Valor ${total}`;
+        updateTradeValueSummary();
       });
       loadTrades();
     });
@@ -382,7 +397,7 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
           <img src="${c.imageUrl}" style="width:34px; height:44px; object-fit:cover; border-radius:6px;" />
           <div>
             <div style="font-size:0.82rem; font-weight:600;">${c.name}</div>
-            <div style="font-size:0.72rem; color:var(--text-muted);">${c.cardClass}${c.isHolographic ? ' ✦ Holo' : ''}${c.variant === 'inverted' ? ' · Invertida' : c.variant === 'abnormal' ? ' · Anormal' : ''} · ${c.value}</div>
+            <div style="font-size:0.72rem; color:var(--text-muted);">${c.cardClass}${c.isHolographic ? ' ✦ Holo' : ''}${c.variant === 'inverted' ? ' · <span class="badge">Invertida</span>' : c.variant === 'abnormal' ? ' · <span class="badge">Anormal</span>' : ''} · ${c.value}</div>
           </div>
         </div>
       `;
@@ -395,6 +410,13 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
     let activeCounterTrade = null;
     const counterInitSet = new Set();
     const counterRecSet = new Set();
+    let counterInitItems = [];
+    let counterRecItems = [];
+    const sumSelected = (items, selected) => items.filter((item) => selected.has(item.userCardId)).reduce((sum, item) => sum + (Number(item.value) || 0), 0);
+    function updateCounterValues() {
+      document.getElementById('counter-init-value').textContent = String(sumSelected(counterInitItems, counterInitSet));
+      document.getElementById('counter-rec-value').textContent = String(sumSelected(counterRecItems, counterRecSet));
+    }
 
     document.getElementById('close-counter-btn').addEventListener('click', () => {
       counterModal.classList.remove('open');
@@ -418,8 +440,11 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
       const initData = await initRes.json();
       const recData = await recRes.json();
 
-      renderPicker(counterInitPicker, initData.items || [], counterInitSet, () => {});
-      renderPicker(counterRecPicker, recData.items || [], counterRecSet, () => {});
+      counterInitItems = initData.items || [];
+      counterRecItems = recData.items || [];
+      renderPicker(counterInitPicker, counterInitItems, counterInitSet, updateCounterValues);
+      renderPicker(counterRecPicker, counterRecItems, counterRecSet, updateCounterValues);
+      updateCounterValues();
       counterModal.classList.add('open');
     }
 
@@ -517,6 +542,11 @@ const partnerParam = Astro.url.searchParams.get('partner') || '';
                 ${t.recipientCards.map(renderCardPill).join('')}
               </div>
             </div>
+          </div>
+
+          <div class="panel-soft" style="margin-top:.75rem;font-size:.84rem;">
+            Valor de cartas: <strong>${t.initiatorCards.reduce((sum,c)=>sum+c.value,0)}</strong> ↔ <strong>${t.recipientCards.reduce((sum,c)=>sum+c.value,0)}</strong>
+            <span style="color:var(--text-muted);"> · Diferencia ${Math.abs(t.initiatorCards.reduce((sum,c)=>sum+c.value,0)-t.recipientCards.reduce((sum,c)=>sum+c.value,0))}</span>
           </div>
 
           ${t.note ? `<p style="margin:0.75rem 0 0 0; font-size:0.83rem; color:var(--text-muted);">“${t.note}”</p>` : ''}

@@ -120,6 +120,13 @@ const authError = Astro.url.searchParams.get('authError');
           {
             user ? (
               <>
+                <div class="notification-wrap">
+                  <button type="button" id="notifications-toggle" class="glow-btn glow-btn-sm" aria-expanded="false">🔔 <span id="notifications-count" class="badge" style="padding:.08rem .35rem;">0</span></button>
+                  <div id="notifications-panel" class="notifications-panel" hidden>
+                    <div class="notifications-head"><strong>Notificaciones</strong><button type="button" id="notifications-clear" class="glow-btn glow-btn-sm">Borrar</button></div>
+                    <div id="notifications-list"></div>
+                  </div>
+                </div>
                 <span class="badge" id="nav-coins-badge" title="Sobres disponibles">
                   <span style="color: #fbbf24;">✉</span>
                   <span id="nav-coins">{user.packCharges}</span>
@@ -596,6 +603,49 @@ const authError = Astro.url.searchParams.get('authError');
             window.location.href = '/';
           });
         }
+
+        const notificationToggle = document.getElementById('notifications-toggle');
+        const notificationPanel = document.getElementById('notifications-panel');
+        const notificationList = document.getElementById('notifications-list');
+        const notificationCount = document.getElementById('notifications-count');
+        async function loadNotifications() {
+          if (!notificationList) return;
+          const res = await fetch('/api/notifications');
+          if (!res.ok) return;
+          const data = await res.json();
+          notificationCount.textContent = String(data.unreadCount || 0);
+          notificationList.replaceChildren();
+          if (!data.notifications?.length) {
+            notificationList.innerHTML = '<p class="notification-empty">No tienes notificaciones.</p>';
+            return;
+          }
+          data.notifications.forEach((item) => {
+            const link = document.createElement('a');
+            link.className = `notification-item${item.read ? '' : ' unread'}`;
+            link.href = item.href || '/';
+            const message = document.createElement('span');
+            message.textContent = item.message;
+            const date = document.createElement('small');
+            date.textContent = new Date(item.createdAt).toLocaleString();
+            link.append(message, date);
+            link.addEventListener('click', () => fetch('/api/notifications', { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:item.id}) }));
+            notificationList.appendChild(link);
+          });
+        }
+        notificationToggle?.addEventListener('click', async () => {
+          const opening = notificationPanel.hidden;
+          notificationPanel.hidden = !opening;
+          notificationToggle.setAttribute('aria-expanded', String(opening));
+          if (opening) {
+            await loadNotifications();
+            fetch('/api/notifications', { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'read'}) }).then(loadNotifications);
+          }
+        });
+        document.getElementById('notifications-clear')?.addEventListener('click', async () => {
+          await fetch('/api/notifications', { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'clear'}) });
+          loadNotifications();
+        });
+        if (notificationToggle) { loadNotifications(); setInterval(loadNotifications, 30000); }
       })();
     </script>
   </body>
@@ -607,4 +657,5 @@ const authError = Astro.url.searchParams.get('authError');
   .announcement-blue { color:#bfdbfe;background:#1d4ed822;border-color:#3b82f6; }
   .announcement-red { color:#fecaca;background:#b91c1c22;border-color:#ef4444; }
   .announcement-yellow { color:#fef3c7;background:#a1620722;border-color:#eab308; }
+  .notification-wrap{position:relative}.notifications-panel{position:absolute;z-index:100;right:0;top:calc(100% + .6rem);width:min(360px,90vw);max-height:70vh;overflow:auto;padding:.65rem;background:#111827;border:1px solid #334155;border-radius:12px;box-shadow:0 12px 35px #0009}.notifications-head{display:flex;justify-content:space-between;align-items:center;padding:.25rem .25rem .55rem;border-bottom:1px solid #334155}.notification-item{display:flex;flex-direction:column;gap:.22rem;padding:.65rem .35rem;color:#dbeafe;text-decoration:none;border-bottom:1px solid #243246;font-size:.84rem}.notification-item:hover,.notification-item.unread{background:#1e293b}.notification-item small,.notification-empty{color:#94a3b8;font-size:.72rem}.notification-empty{padding:.75rem .35rem;margin:0}
 </style>

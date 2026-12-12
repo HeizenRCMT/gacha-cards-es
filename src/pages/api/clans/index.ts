@@ -4,6 +4,8 @@ import { connectDB } from '../../../lib/db';
 import { Clan } from '../../../models/Clan';
 import { User, type IUser } from '../../../models/User';
 import { UserCard } from '../../../models/UserCard';
+import { notifyUser } from '../../../lib/notifications';
+import { isValidImageUrl } from '../../../lib/uploads';
 
 export const GET: APIRoute = async ({ cookies }) => {
   const currentUser = await getCurrentUser(cookies);
@@ -37,6 +39,7 @@ export const GET: APIRoute = async ({ cookies }) => {
   const formatted = clans
     .map((c) => {
       const isLeader = Boolean(myId && String(c.leaderId) === myId);
+      const isOfficer = Boolean(myId && c.members.some((member) => String(member.userId) === myId && member.role === 'officer'));
       const isMember = Boolean(myId && c.members.some((m) => String(m.userId) === myId));
       const hasRequested = Boolean(myId && c.joinRequests.some((r) => String(r) === myId));
       if (isMember) myClanId = String(c._id);
@@ -60,7 +63,7 @@ export const GET: APIRoute = async ({ cookies }) => {
         })
         .filter(Boolean);
 
-      const pendingRequests = isLeader
+      const pendingRequests = isLeader || isOfficer
         ? c.joinRequests
             .map((reqId) => {
               const u = userMap.get(String(reqId));
@@ -75,6 +78,8 @@ export const GET: APIRoute = async ({ cookies }) => {
         tag: c.tag,
         description: c.description,
         accentColor: c.accentColor,
+        imageUrl: c.imageUrl || '',
+        bannerUrl: c.bannerUrl || '',
         joinMode: c.joinMode,
         leaderId: String(c.leaderId),
         memberCount: members.length,
@@ -83,6 +88,7 @@ export const GET: APIRoute = async ({ cookies }) => {
         members,
         pendingRequests,
         isLeader,
+        isOfficer,
         isMember,
         hasRequested,
       };
@@ -119,6 +125,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         .slice(0, 6);
       const description = String(body?.description || '').trim().slice(0, 240);
       const accentColor = String(body?.accentColor || '#9ca3af');
+      const imageUrl = isValidImageUrl(String(body?.imageUrl || '')) ? String(body.imageUrl).trim() : '';
+      const bannerUrl = isValidImageUrl(String(body?.bannerUrl || '')) ? String(body.bannerUrl).trim() : '';
       const joinMode = body?.joinMode === 'request' ? 'request' : 'open';
 
       if (name.length < 2 || tag.length < 2) {
@@ -149,6 +157,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         tag,
         description,
         accentColor,
+        imageUrl,
+        bannerUrl,
         joinMode,
         leaderId: user._id,
         members: [{ userId: user._id, role: 'leader', joinedAt: new Date() }],
@@ -177,6 +187,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
 
     const isLeader = String(clan.leaderId) === myId;
+    const currentRole = clan.members.find((member) => String(member.userId) === myId)?.role;
+    const isOfficer = currentRole === 'officer';
 
     if (action === 'join') {
       const alreadyInClan = await Clan.findOne({ 'members.userId': user._id });
@@ -191,6 +203,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         clan.members.push({ userId: user._id, role: 'member', joinedAt: new Date() });
         clan.joinRequests = clan.joinRequests.filter((id) => String(id) !== myId);
         await clan.save();
+        await notifyUser(clan.leaderId, 'clan', `${user.username} se unió al clan [${clan.tag}].`, '/clanes', user._id);
         return new Response(JSON.stringify({ status: 'joined' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -199,6 +212,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         if (!clan.joinRequests.some((id) => String(id) === myId)) {
           clan.joinRequests.push(user._id);
           await clan.save();
+          await notifyUser(clan.leaderId, 'clan', `${user.username} solicitó unirse al clan [${clan.tag}].`, '/clanes', user._id);
         }
         return new Response(JSON.stringify({ status: 'requested' }), {
           status: 200,
@@ -238,7 +252,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       });
     }
 
-    if (!isLeader) {
+    if (!isLeader && !(isOfficer && ['approve', 'reject', 'kick'].includes(action))) {
       return new Response(JSON.stringify({ error: 'Solo el líder del clan puede hacer esto.' }), {
         status: 403,
         headers: { 'Content-Type': 'application/json' },
@@ -246,6 +260,35 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
 
     const targetUserId = String(body?.targetUserId || '');
+
+    if (action === 'edit') {
+      if (!isLeader) return Response.json({ error: 'Solo el líder puede editar el clan.' }, { status: 403 });
+      const name = String(body?.name || clan.name).trim().slice(0, 40);
+      if (name.length < 2) return Response.json({ error: 'El nombre debe tener al menos 2 caracteres.' }, { status: 400 });
+      if (await Clan.exists({ name, _id: { $ne: clan._id } })) return Response.json({ error: 'Ya existe un clan con ese nombre.' }, { status: 409 });
+      clan.name = name;
+      clan.description = String(body?.description ?? clan.description).trim().slice(0, 240);
+      if (/^#[0-9a-f]{6}$/i.test(String(body?.accentColor || ''))) clan.accentColor = String(body.accentColor);
+      if (body?.imageUrl === '') clan.imageUrl = '';
+      else if (typeof body?.imageUrl === 'string' && isValidImageUrl(body.imageUrl)) clan.imageUrl = body.imageUrl.trim();
+      if (body?.bannerUrl === '') clan.bannerUrl = '';
+      else if (typeof body?.bannerUrl === 'string' && isValidImageUrl(body.bannerUrl)) clan.bannerUrl = body.bannerUrl.trim();
+      await clan.save();
+      return Response.json({ ok: true });
+    }
+
+    if (action === 'set-role') {
+      if (!isLeader) return Response.json({ error: 'Solo el líder puede nombrar sublíderes.' }, { status: 403 });
+      const target = clan.members.find((member) => String(member.userId) === targetUserId);
+      if (!target || target.role === 'leader' || targetUserId === myId || !['member', 'officer'].includes(body?.role)) {
+        return Response.json({ error: 'No se puede cambiar el rol de ese miembro.' }, { status: 400 });
+      }
+      target.role = body.role;
+      await clan.save();
+      const targetUser = await User.findById(targetUserId);
+      if (targetUser && body.role === 'officer') await notifyUser(targetUser._id, 'clan', `Ahora eres sublíder del clan [${clan.tag}].`, '/clanes', user._id);
+      return Response.json({ ok: true });
+    }
 
     if (action === 'approve') {
       const targetAlready = await Clan.findOne({ 'members.userId': targetUserId });
@@ -257,6 +300,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         }
       }
       await clan.save();
+      const approvedUser = await User.findById(targetUserId);
+      if (approvedUser) await notifyUser(approvedUser._id, 'clan', `Tu solicitud para unirte a [${clan.tag}] fue aceptada.`, '/clanes', user._id);
       return new Response(JSON.stringify({ ok: true }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -279,8 +324,13 @@ export const POST: APIRoute = async ({ request, cookies }) => {
           headers: { 'Content-Type': 'application/json' },
         });
       }
+      const targetMember = clan.members.find((member) => String(member.userId) === targetUserId);
+      if (!targetMember || (!isLeader && targetMember.role !== 'member') || targetMember.role === 'leader') {
+        return Response.json({ error: 'No tienes permiso para expulsar a ese miembro.' }, { status: 403 });
+      }
       clan.members = clan.members.filter((m) => String(m.userId) !== targetUserId);
       await clan.save();
+      await notifyUser(targetUserId, 'clan', `Te expulsaron del clan [${clan.tag}].`, '/clanes', user._id);
       return new Response(JSON.stringify({ ok: true }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },

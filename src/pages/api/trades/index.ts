@@ -8,6 +8,7 @@ import { UserCard } from '../../../models/UserCard';
 import type { IUser } from '../../../models/User';
 import type { ICard } from '../../../models/Card';
 import { computeCardValue } from '../../../lib/constants';
+import { notifyUser } from '../../../lib/notifications';
 
 function formatUserCard(uc: unknown) {
   if (!uc || typeof uc !== 'object') return null;
@@ -181,6 +182,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         },
       ],
     });
+    await notifyUser(recipient._id, 'trade', `${user.username} te ha enviado una oferta de intercambio.`, '/intercambios', user._id);
 
     return new Response(JSON.stringify({ tradeId: String(trade._id) }), {
       status: 201,

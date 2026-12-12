@@ -20,6 +20,15 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const pack = await Pack.findOne({ _id: packId, isActive: true });
     if (!pack) return Response.json({ error: 'Sobre no encontrado o inactivo.' }, { status: 404 });
     const pulled = await rollPackCards({ categories: pack.categories, count: (pack.cardsPerPack || 5) * amount, holoChance: pack.holoChance });
+    const previousCopies = await UserCard.find({ ownerId: user._id }).select('cardId').lean();
+    const ownedIds = new Set(previousCopies.map((copy) => String(copy.cardId)));
+    const newIds = new Set<string>();
+    const wasNew = pulled.map((pull) => {
+      const cardId = String(pull.card._id);
+      if (ownedIds.has(cardId) || newIds.has(cardId)) return false;
+      newIds.add(cardId);
+      return true;
+    });
     const updatedUser = await User.findOneAndUpdate(
       { _id: user._id, packCharges: { $gte: amount } },
       { $inc: { packCharges: -amount, packsOpened: amount } },
@@ -35,7 +44,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       description: p.card.description, imageUrl: p.card.imageUrl, category: p.card.category,
       categories: p.card.categories?.length ? p.card.categories : [p.card.category],
       cardClass: p.card.cardClass, isHolographic: p.isHolographic, variant: p.variant,
-      value: p.value, rarenessScore: computeRarenessScore(p.card.cardClass, p.isHolographic || p.variant === 'abnormal'),
+      value: p.value, wasNew: wasNew[idx], rarenessScore: computeRarenessScore(p.card.cardClass, p.isHolographic || p.variant === 'abnormal'),
     })).sort((a, b) => b.rarenessScore - a.rarenessScore || b.value - a.value);
     return Response.json({ packName: pack.name, packCharges: updatedUser.packCharges, packsOpened: amount, cards });
   } catch (err) {
